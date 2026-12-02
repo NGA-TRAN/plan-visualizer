@@ -62,7 +62,7 @@ test.describe("startup budget", () => {
 
   test("loads the input UI without loading the editor", async ({ page }) => {
     await page.goto("./", { waitUntil: "networkidle" });
-    await expect(page.getByRole("combobox")).toHaveCount(4);
+    await expect(page.getByRole("combobox")).toHaveCount(5);
     await expect(
       page.getByRole("combobox", { name: "Single-node plans", exact: true }),
     ).toBeVisible();
@@ -75,7 +75,13 @@ test.describe("startup budget", () => {
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.locator('select[id^="sample-"] option')).toHaveCount(25);
+    await expect(
+      page.getByRole("combobox", {
+        name: "Encoded plans (alpha)",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.locator('select[id^="sample-"] option')).toHaveCount(29);
     await expect(
       page.getByText("No Plan Visualized", { exact: true }),
     ).toBeVisible();
@@ -103,7 +109,7 @@ test("renders all samples, uploaded files, dropped files and pasted text", async
 }) => {
   await page.goto("./");
   const sampleOptions = page.locator('select[id^="sample-"] option');
-  await expect(sampleOptions).toHaveCount(25);
+  await expect(sampleOptions).toHaveCount(29);
   const samples = await sampleOptions.evaluateAll((options) =>
     options
       .map((option) => ({
@@ -112,7 +118,7 @@ test("renders all samples, uploaded files, dropped files and pasted text", async
       }))
       .filter((option) => option.id),
   );
-  expect(samples).toHaveLength(21);
+  expect(samples).toHaveLength(24);
   for (const sample of samples) {
     await page.selectOption(`#${sample.menu}`, sample.id);
     await visualize(page);
@@ -331,7 +337,7 @@ test("sample menus keep one active choice and clear it after edits or uploads", 
   );
 });
 
-test("all four sample menus and fitted diagrams work on narrow screens", async ({
+test("all five sample menus and fitted diagrams work on narrow screens", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -340,6 +346,7 @@ test("all four sample menus and fitted diagrams work on narrow screens", async (
     ["single-node", "hash-join"],
     ["custom", "custom-wrapped-join"],
     ["distributed", "distributed-shuffle-partial-reduce"],
+    ["encoded", "plan-dump-single-stage"],
     ["metrics", "single-node-metrics"],
   ]) {
     await expect(page.locator(`#sample-${category}`)).toBeVisible();

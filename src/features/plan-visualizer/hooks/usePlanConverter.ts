@@ -4,6 +4,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { planViewOptions, type PlanViewSettings } from "../utils/planView";
 import { resolveMetricInterpretation } from "../utils/metricInterpretation";
+import { loadPlanViz } from "../utils/loadPlanViz";
 import {
   type ExcalidrawElement,
   type ExcalidrawScene,
@@ -88,7 +89,7 @@ export function usePlanConverter(): UsePlanConverterReturn {
 
         // Convert using plan-viz library (returns full Excalidraw JSON scene)
         // Load conversion code only when requested, keeping the input UI lightweight.
-        const library = await import("plan-viz");
+        const library = await loadPlanViz(trimmedPlan);
         const { convertPlanToExcalidraw, convertPlanView } = library;
         if (currentRequest !== requestId.current) return null;
         const effectiveSettings = await resolveMetricInterpretation(

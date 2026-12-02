@@ -90,7 +90,7 @@ export function PlanInput({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".sql,.txt,text/plain"
+                accept=".sql,.txt,.dump,text/plain"
                 className="sr-only"
                 id="plan-file-upload"
                 onChange={handleFileInputChange}

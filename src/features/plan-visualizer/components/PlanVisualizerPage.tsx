@@ -286,11 +286,13 @@ export function PlanVisualizerPage() {
       <div className="text-xs text-gray-500 dark:text-gray-400 space-y-1">
         <p>
           <strong>Tip:</strong> Paste your DataFusion EXPLAIN output or upload a
-          plain-text plan file (.sql, .txt) into the input area.
+          plain-text plan file (.sql, .txt) or an encoded plan (.dump) into the
+          input area.
         </p>
         <p>
           Explore single-node plans, custom operators, and distributed execution
-          plans (beta), plus plans with metrics (alpha).
+          plans (beta), plus plans with metrics (beta) and encoded plans
+          (alpha).
         </p>
       </div>
     </div>

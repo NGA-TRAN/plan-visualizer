@@ -14,7 +14,7 @@ export function SampleMenus({
 }: SampleMenusProps) {
   return (
     <div
-      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 mb-3 shrink-0"
+      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2 sm:gap-3 mb-3 shrink-0"
       aria-label="Sample plans"
     >
       {SAMPLE_CATEGORIES.map((category) => {
