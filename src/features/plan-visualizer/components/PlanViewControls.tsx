@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PlanInspection, PlanViewCapabilities } from "plan-viz";
 import { cn } from "@/shared/utils/cn";
 import { DISPLAY_OPTIONS, type PlanViewSettings } from "../utils/planView";
+import { loadPlanViz } from "../utils/loadPlanViz";
 
 interface PlanViewControlsProps {
   plan: string;
@@ -50,7 +51,7 @@ export function PlanViewControls({
     if (settings.display === "off") return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      import("plan-viz")
+      loadPlanViz(plan)
         .then(async (library) => {
           if (cancelled) return null;
           const capabilities = library.getPlanViewCapabilities();

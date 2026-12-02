@@ -27,13 +27,18 @@ import distributedUnionMetrics from "./distributed/union_five_branches_metrics.s
 // Synthetic teaching examples copied unchanged from plan-viz 0.1.29 samples/.
 import distributedMetrics from "./metrics/distributed-metrics.sql?raw";
 import singleNodeMetrics from "./metrics/single-node-metrics.sql?raw";
+// datafusion-distributed plan dumps copied unchanged from plan-viz 0.1.31 tests/plan-dump/.
+import dumpSingleStage from "./plan-dumps/single-stage.dump?raw";
+import dumpShuffleThreeTasks from "./plan-dumps/shuffle-three-tasks.dump?raw";
+import dumpTpcdsQ78 from "./plan-dumps/tpcds-q78.dump?raw";
 import type { ProfileOptions } from "plan-viz";
 
 export const SAMPLE_CATEGORIES = [
   { id: "single-node", label: "Single-node plans" },
   { id: "custom", label: "Custom plans" },
   { id: "distributed", label: "Distributed plans", status: "beta" },
-  { id: "metrics", label: "Plans with metrics", status: "alpha" },
+  { id: "metrics", label: "Plans with metrics", status: "beta" },
+  { id: "encoded", label: "Encoded plans", status: "alpha" },
 ] as const;
 
 export type SampleCategory = (typeof SAMPLE_CATEGORIES)[number]["id"];
@@ -190,6 +195,24 @@ export const SAMPLE_PLANS: SamplePlan[] = [
     label: "Union · 5 branches + metrics",
     category: "distributed",
     plan: distributedUnionMetrics,
+  },
+  {
+    id: "plan-dump-single-stage",
+    label: "Single stage",
+    category: "encoded",
+    plan: dumpSingleStage,
+  },
+  {
+    id: "plan-dump-shuffle-three-tasks",
+    label: "Shuffle · 3 → 2 tasks",
+    category: "encoded",
+    plan: dumpShuffleThreeTasks,
+  },
+  {
+    id: "plan-dump-tpcds-q78",
+    label: "TPC-DS Q78 · 12 stages",
+    category: "encoded",
+    plan: dumpTpcdsQ78,
   },
 ];
 

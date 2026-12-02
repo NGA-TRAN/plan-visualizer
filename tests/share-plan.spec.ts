@@ -123,7 +123,7 @@ test("all sample categories fit in share links and render automatically", async 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("./");
   const sampleOptions = page.locator('select[id^="sample-"] option');
-  await expect(sampleOptions).toHaveCount(25);
+  await expect(sampleOptions).toHaveCount(29);
   const samples = await sampleOptions.evaluateAll((options) =>
     options
       .map((option) => ({
@@ -132,7 +132,7 @@ test("all sample categories fit in share links and render automatically", async 
       }))
       .filter((option) => option.id),
   );
-  expect(samples).toHaveLength(21);
+  expect(samples).toHaveLength(24);
   for (const sample of samples) {
     await page.selectOption(`#${sample.menu}`, sample.id);
     const text = await page.locator("#plan-input").inputValue();
@@ -144,7 +144,13 @@ test("all sample categories fit in share links and render automatically", async 
     }, new URL(link).hash);
     await expectDiagram(page, "Exec");
     await expect(page.locator("#plan-input")).toHaveValue(text);
-    for (const menu of ["single-node", "custom", "distributed", "metrics"]) {
+    for (const menu of [
+      "single-node",
+      "custom",
+      "distributed",
+      "encoded",
+      "metrics",
+    ]) {
       await expect(page.locator(`#sample-${menu}`)).toHaveValue("");
     }
   }
