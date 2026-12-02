@@ -313,6 +313,37 @@ test("comparison groups are selected explicitly, shared, and reset after metric 
   await expect(group).toHaveValue("");
 });
 
+test("comparison groups that differ only in a metric label have distinct names", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page
+    .locator("#plan-input")
+    .fill(
+      [
+        "SortPreservingMergeExec: [k@0 ASC NULLS LAST], metrics=[output_rows{partition=0}=3]",
+        "  SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[true], metrics=[output_rows{partition=0}=0, output_rows{partition=1}=3]",
+        "    ProjectionExec: expr=[t.v % Int64(3)@0 as k, count(Int64(1))@1 as n], metrics=[output_rows{partition=0}=0, output_rows{partition=1}=3]",
+      ].join("\n"),
+    );
+  await page
+    .getByRole("radio", { name: "Labels + heatmap", exact: true })
+    .check();
+  await page
+    .getByRole("combobox", { name: "Metric", exact: true })
+    .selectOption("output_rows");
+  await render(page, "SortPreservingMergeExec");
+  await expect(
+    page
+      .getByRole("combobox", { name: "Comparison group", exact: true })
+      .locator("option"),
+  ).toHaveText([
+    "Choose a group…",
+    "output_rows{partition=0} / operator / assumed-profile",
+    "output_rows{partition=1} / operator / assumed-profile",
+  ]);
+});
+
 for (const inputMethod of ["paste", "upload"] as const) {
   test(`${inputMethod}: distributed heatmap works without choosing interpretation settings`, async ({
     page,

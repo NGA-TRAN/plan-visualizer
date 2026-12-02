@@ -126,7 +126,7 @@ diagrams on desktop/mobile, damaged or oversized links, and edits during loading
 Metrics checks cover both synthetic samples in all three display modes, all
 palettes, metric selection, exported scenes, view sharing, missing measurements,
 saved interpretation settings, zero versus missing values, comparison-group
-sharing and resets, and stale asynchronous conversions.
+names, sharing and resets, and stale asynchronous conversions.
 Interpretation checks exercise automatic defaults for pasted, uploaded and shared
 distributed metric maps, legacy-link compatibility, mobile layouts,
 and absent or invalid measurements that must remain uncolored.
