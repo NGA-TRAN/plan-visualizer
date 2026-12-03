@@ -147,6 +147,24 @@ test("renders all samples, uploaded files, dropped files and pasted text", async
   await visualize(page);
 });
 
+test("summarizes declared range partitioning on distributed sources", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page.selectOption(
+    "#sample-distributed",
+    "distributed-dynamic-filter-range-join",
+  );
+  await visualize(page);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.planVizDrawnText.includes("output: Range, 2 partitions"),
+      ),
+    )
+    .toBe(true);
+});
+
 test("applies light and dark theme styles to the app and editor", async ({
   page,
 }) => {
