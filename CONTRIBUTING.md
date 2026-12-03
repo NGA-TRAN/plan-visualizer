@@ -119,10 +119,11 @@ npm run test:e2e
 
 To use an existing Google Chrome installation locally, run
 `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`. The tests start an isolated
-preview on port 4177 and cover all sample plans, file/text inputs, theme
-styles, exports, and the first visualization after an offline reload. Sharing
-checks cover clipboard copying and fallback, exact text round-trips, automatic
-diagrams on desktop/mobile, damaged or oversized links, and edits during loading.
+preview on port 4177 and cover all sample plans, range-partitioned source
+summaries, file/text inputs, theme styles, exports, and the first visualization
+after an offline reload. Sharing checks cover clipboard copying and fallback,
+exact text round-trips, automatic diagrams on desktop/mobile, damaged or
+oversized links, and edits during loading.
 Metrics checks cover both synthetic samples in all three display modes, all
 palettes, metric selection, exported scenes, view sharing, missing measurements,
 saved interpretation settings, zero versus missing values, comparison-group
