@@ -192,6 +192,33 @@ for (const sample of ["single-node-metrics", "distributed-metrics"]) {
   });
 }
 
+test("qualified operators keep their metric labels and heatmap color", async ({
+  page,
+}) => {
+  const operator = "ExampleExec[custom]";
+  await page.goto("./");
+  await page
+    .locator("#plan-input")
+    .fill(`${operator}: metrics=[elapsed_compute=2ms, output_rows=10]`);
+  for (const mode of ["Labels", "Labels + heatmap"]) {
+    await page.getByRole("radio", { name: mode, exact: true }).check();
+    await render(
+      page,
+      mode === "Labels" ? "elapsed_compute — ready" : "Palette: orange",
+    );
+    const { elements } = await exportScene(page);
+    const label = elements.find((element) => element.text === operator);
+    expect(label?.containerId).toBeTruthy();
+    expect(elements.some((element) => element.text === "2ms")).toBe(true);
+    if (mode === "Labels + heatmap") {
+      const body = elements.find(
+        (element) => element.id === label?.containerId,
+      );
+      expect(body?.backgroundColor).toBe("#ffc078");
+    }
+  }
+});
+
 test("missing metrics stay selected, and pasted plans do not inherit sample assumptions", async ({
   page,
 }) => {
