@@ -21,7 +21,12 @@ import { savePlanToStorage } from "@/features/offline/services/storageManager";
 import { cn } from "@/shared/utils/cn";
 import { readPlanFileAsText } from "../utils/readPlanFile";
 import { readSharedPlan } from "../utils/sharePlan";
-import { DEFAULT_PLAN_VIEW, type PlanViewSettings } from "../utils/planView";
+import {
+  DEFAULT_PLAN_VIEW,
+  isPlanViewSettings,
+  type PlanViewSettings,
+} from "../utils/planView";
+import { readRefreshDraft, RefreshNotice } from "./RefreshNotice";
 
 export function PlanVisualizerPage() {
   const { hash } = useLocation();
@@ -29,7 +34,9 @@ export function PlanVisualizerPage() {
   const [isLoadingSharedPlan, setIsLoadingSharedPlan] = useState(false);
   const [shareLinkError, setShareLinkError] = useState<string | null>(null);
   // State
-  const [inputText, setInputText] = useState("");
+  const [restored] = useState(readRefreshDraft);
+  const recovery = useRef(restored);
+  const [inputText, setInputText] = useState(restored?.plan ?? "");
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
   const [loadedFileName, setLoadedFileName] = useState<string | null>(null);
   const [viewSettings, setViewSettings] =
@@ -50,6 +57,32 @@ export function PlanVisualizerPage() {
     cancel();
     let cancelled = false;
     setShareLinkError(null);
+    // An edited shared plan takes precedence over the original URL on this
+    // refresh only. Validate settings against the newly installed renderer.
+    const draft = recovery.current;
+    if (draft?.url === location.href) {
+      import("plan-viz")
+        .then(
+          ({ getPlanViewCapabilities }) => {
+            if (
+              !cancelled &&
+              requestId === sharedLoadId.current &&
+              isPlanViewSettings(draft.settings, getPlanViewCapabilities())
+            )
+              setViewSettings(draft.settings);
+          },
+          () => {
+            // The refresh notice handles missing modules. Keep the text editable.
+          },
+        )
+        .finally(() => {
+          if (requestId === sharedLoadId.current) recovery.current = null;
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+    recovery.current = null;
     if (!hash.startsWith("#plan=")) {
       setIsLoadingSharedPlan(false);
       return;
@@ -88,6 +121,7 @@ export function PlanVisualizerPage() {
 
   const cancelSharedLoad = useCallback(() => {
     ++sharedLoadId.current;
+    recovery.current = null;
     setIsLoadingSharedPlan(false);
     setShareLinkError(null);
     cancel();
@@ -202,6 +236,7 @@ export function PlanVisualizerPage() {
 
   return (
     <div className="px-2 sm:px-0">
+      <RefreshNotice draft={{ plan: inputText, settings: viewSettings }} />
       {/* Main Content - Resizable Layout */}
       <div
         ref={containerRef}

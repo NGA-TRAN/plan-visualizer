@@ -9,6 +9,10 @@ import {
   MobileMenuButton,
 } from "@/features/navigation/components/Sidebar";
 import { ThemeToggle } from "@/features/theme/components/ThemeToggle";
+import {
+  isAssetFailure,
+  RefreshNotice,
+} from "@/features/plan-visualizer/components/RefreshNotice";
 import { useAppStore } from "@/store";
 import { cn } from "@/shared/utils/cn";
 
@@ -16,6 +20,10 @@ import { cn } from "@/shared/utils/cn";
 const PlanVisualizerPage = lazy(() =>
   import("@/features/plan-visualizer/components/PlanVisualizerPage").then(
     (m) => ({ default: m.PlanVisualizerPage }),
+    (error: unknown) => {
+      if (!isAssetFailure(error)) throw error;
+      return { default: () => <RefreshNotice /> };
+    },
   ),
 );
 

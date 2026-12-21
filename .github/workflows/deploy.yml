@@ -7,6 +7,7 @@ on:
     branches: [master]
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -47,6 +48,26 @@ jobs:
         run: npm run test:e2e
         env:
           GITHUB_PAGES: "true"
+
+      # Include both the current release and tabs already one release behind.
+      # Rebuild from successful master pushes only, never from PR artifacts.
+      - name: Keep previous assets for tabs without a service worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_PAGES: "true"
+        run: |
+          releases=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml \
+            --branch master --event push --status success --limit 2 \
+            --json headSha --jq '.[].headSha')
+          unset GH_TOKEN
+          for sha in $releases; do
+            git fetch --no-tags --depth=1 origin "$sha"
+            previous="$RUNNER_TEMP/$sha"
+            git worktree add --detach "$previous" "$sha"
+            (cd "$previous" && npm ci && npm run build)
+            # Copy after Workbox runs: no old HTML, workers or extra precaching.
+            rsync -a --ignore-existing "$previous/dist/assets/" dist/assets/
+          done
 
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/master'

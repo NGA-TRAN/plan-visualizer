@@ -124,6 +124,10 @@ summaries, file/text inputs, theme styles, exports, and the first visualization
 after an offline reload. Sharing checks cover clipboard copying and fallback,
 exact text round-trips, automatic diagrams on desktop/mobile, damaged or
 oversized links, and edits during loading.
+`tests/deployment.spec.ts` switches asset paths on one origin during an
+upgrade and rollback. It tests the first visualization in a still-open tab
+offline, a new visitor, reopening after the update, and recovery from missing
+modules with and without available session storage.
 Metrics checks cover both synthetic samples in all three display modes, all
 palettes, metric selection, exported scenes, view sharing, missing measurements,
 saved interpretation settings, zero versus missing values, comparison-group
@@ -173,6 +177,20 @@ build, and browser tests. After merge, the workflow repeats those checks and
 automatically publishes to [GitHub Pages](https://nga-tran.github.io/plan-visualizer/).
 Check that the deployment job succeeds before treating a change as live.
 The workflow is defined in [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+
+An installed service worker keeps serving its release until all tabs using
+it close. Do not force activation: it can remove modules the running page
+hasn't imported yet. For browsers without a working offline cache, Pages
+also retains two previous builds' hashed `assets/`. CI rebuilds the last
+two successful `master` deployments when available and copies only
+missing assets **after** the current precache manifest is generated. Old
+HTML and service workers are never copied. The first release has no fallback.
+
+If an import still fails, **Refresh now** saves the current plan and view
+settings in this tab's session storage for one reload. The editor removes
+the temporary copy on startup. A storage failure cancels the refresh.
+Manual drawing edits are not saved; export them first. No automatic reload
+is performed.
 
 ### Browser data and bundle maintenance
 
