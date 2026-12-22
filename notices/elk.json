@@ -1,7 +1,10 @@
 {
   "elkjs 0.9.3 – source and Kiel University notices": ["elkjs.txt"],
   "elkjs 0.9.3 – Eclipse Layout Kernel": ["elk.txt"],
+  "ELK build references – EMF Common and Ecore for GWT": ["emf.txt", "EPL-1.0.txt"],
+  "ELK build references – Xtext and Xtend": ["xbase.txt"],
   "elkjs 0.9.3 – Google web-worker browser shim": ["worker.txt", "Apache-2.0.txt"],
+  "ELK build references – Guava and GWT": ["google.txt"],
   "elkjs 0.9.3 – Browserify module loader and wrapper": ["browser-pack.txt", "umd.txt"],
   "elkjs 0.9.3 – Babel class helpers": ["babel.txt"]
 }

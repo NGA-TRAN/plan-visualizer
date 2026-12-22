@@ -14,6 +14,25 @@ part of the offline app and requires no scripts or external fonts.
   includes a loader generated from the `loader.ejs` template. Previous
   deployments contribute only files under `assets/`, not their workers.
 
+### Scope of supplemental notices
+
+The retained [elkjs worker](https://github.com/kieler/elkjs/blob/a8304cf79fde75bc2ab1a89d28320f53f8637436/lib/elk-worker.js)
+references EMF Common and Ecore, Xbase, Guava and GWT. The source JARs
+linked in [the ELK notices](elk) use the versions declared by the
+[published build](https://github.com/kieler/elkjs/blob/a8304cf79fde75bc2ab1a89d28320f53f8637436/build.gradle).
+The [EMF parent](https://repo.maven.apache.org/maven2/com/genmymodel/emf/gwt/emf-parent/2.12.4/emf-parent-2.12.4.pom)
+and Java headers specify [EPL-1.0](https://github.com/spdx/license-list-data/blob/8ef412df51e71cd92dafdf837676973375627222/text/EPL-1.0.txt),
+separate from the EPL-2.0 terms for ELK and Xbase. These are source
+references, not proof of an exact reconstruction of the published worker.
+
+For fonts, distinguish the four local Assistant files from the editor's
+remote font references and from fonts embedded in an exported document.
+The [OFL FAQ](https://openfontlicense.org/ofl-faq/) covers document embedding
+in §§1.11–1.13 and webfont distribution in §§2.6 and 2.10. Check the
+[editor’s export fallback](https://github.com/excalidraw/excalidraw/blob/v0.18.1/packages/excalidraw/fonts/ExcalidrawFontFace.ts#L58-L99)
+before treating a remote URL, a reusable font and an embedded subset alike.
+Do not apply the OFL to a font whose terms have not been established.
+
 ## Updating the inventory
 
 The initial inventory combines the Vite package entries from the

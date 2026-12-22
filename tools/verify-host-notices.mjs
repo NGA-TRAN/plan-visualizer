@@ -70,10 +70,19 @@ for (const file of readdirSync(directory, { recursive: true })) {
   const js = readFileSync(path, "utf8");
   if (file.includes("flowchart-elk") || js.includes("org.eclipse.elk")) {
     check(js, file);
-    assert(
-      html.includes("Copyright 2020 Google LLC"),
-      "Missing ELK worker credit",
-    );
+    // The retained worker embeds several libraries. Its own EPL 2.0
+    // text is not a substitute for EMF's separate EPL 1.0 terms.
+    for (const credit of [
+      "Copyright 2020 Google LLC",
+      "Eclipse Public License - v 1.0",
+      "emf-common-2.12.4-sources.jar",
+      "emf-ecore-2.12.4-sources.jar",
+      "org.eclipse.xtext.xbase.lib-2.28.0-sources.jar",
+      "guava-gwt-31.1-jre-sources.jar",
+      "gwt-user-2.10.0-sources.jar",
+    ]) {
+      assert(html.includes(credit), `Missing ELK worker credit: ${credit}`);
+    }
   }
   for (const [encoded] of js.matchAll(/AGFzbQE[A-Za-z0-9+/=]+/g)) {
     check(Buffer.from(encoded, "base64"), file);

@@ -22,16 +22,22 @@ test("host notices open separately, including offline, without losing the plan",
   await expect(notices.getByRole("heading", { level: 1 })).toHaveText(
     "Third-party notices",
   );
+  const content = await notices.locator("main").innerText();
   for (const credit of [
     "Copyright (c) 2025 Plan Visualizer",
     "plan-viz@0.1.35",
     "@excalidraw/excalidraw@0.18.1",
     "elkjs@0.9.3",
     "Copyright 2020 Google LLC",
+    "Eclipse Public License - v 1.0",
+    "emf-ecore-2.12.4-sources.jar",
+    "org.eclipse.xtext.xbase.lib-2.28.0-sources.jar",
+    "guava-gwt-31.1-jre-sources.jar",
+    "gwt-user-2.10.0-sources.jar",
     "Assistant",
     "Zstandard",
   ]) {
-    await expect(notices.locator("main")).toContainText(credit);
+    expect(content.includes(credit), `Missing credit: ${credit}`).toBe(true);
   }
   await expect(notices.locator("script")).toHaveCount(0);
   await notices.setViewportSize({ width: 360, height: 720 });

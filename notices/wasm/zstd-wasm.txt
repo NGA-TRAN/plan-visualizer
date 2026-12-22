@@ -4,6 +4,10 @@ https://github.com/bokuweb/zstd-wasm/blob/87277ab93c2861d6c265a2ff43c7e7fb14d9a8
 
 TypeScript glue is provided under the MIT License, and the zstd is provided by Facebook under the BSD 3-Clause License.
 
+The published wrapper declares MIT but does not supply a separate
+copyright line for the glue. The text below is the standard MIT template,
+not an additional statement of ownership.
+
 MIT License — standard permission and warranty terms
 https://github.com/github/choosealicense.com/blob/d91f364d2ce30201d712dd065437339a70cca9f1/_licenses/mit.txt
 
