@@ -1,8 +1,9 @@
 // Route Definitions with Lazy Loading
 // Implements code splitting for optimal bundle size
 
-import { lazy, Suspense } from "react";
-import { createBrowserRouter, Outlet } from "react-router-dom";
+import { Component, lazy, Suspense, useState, type ReactNode } from "react";
+import { createBrowserRouter, Outlet, useLocation } from "react-router-dom";
+import { isQueryRoute } from "@/features/navigation/queryRoute";
 import { LoadingSpinner } from "@/shared/components";
 import {
   Sidebar,
@@ -26,6 +27,56 @@ const PlanVisualizerPage = lazy(() =>
     },
   ),
 );
+
+const QueryPanel = __LOCAL_QUERY_ENGINE__
+  ? lazy(() => import("@/features/query/QueryPanel"))
+  : null;
+
+class QueryBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? (
+      <p role="alert">
+        Query Engine is unavailable. Open Plan Visualizer from the sidebar.
+      </p>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+function LocalWorkspace() {
+  const location = useLocation();
+  const query = isQueryRoute(location);
+  const [visited, setVisited] = useState(query);
+  const [sharedHash, setSharedHash] = useState(location.hash);
+  if (query && !visited) setVisited(true);
+  // Don't reload a shared plan over subsequent edits on browser Back.
+  if (!query && sharedHash !== location.hash) setSharedHash(location.hash);
+
+  // Keep both editors mounted: the scene includes edits not in the source text.
+  return (
+    <>
+      <div hidden={query}>
+        <PlanVisualizerPage sharedHash={sharedHash} />
+      </div>
+      {visited && QueryPanel && (
+        <div hidden={!query}>
+          <QueryBoundary>
+            <Suspense fallback={<LoadingSpinner />}>
+              <QueryPanel />
+            </Suspense>
+          </QueryBoundary>
+        </div>
+      )}
+    </>
+  );
+}
 
 // Layout component with Sidebar
 function RootLayout() {
@@ -99,8 +150,11 @@ function RootLayout() {
   );
 }
 
-// Base path for GitHub Pages (repository name)
-const basename = import.meta.env.BASE_URL.replace(/\/$/, "") || undefined;
+// React Router uses the raw basename for root navigation. Preserve the slash
+// on local Pages-style query URLs so Vite can serve a hard refresh.
+const basename = __LOCAL_QUERY_ENGINE__
+  ? import.meta.env.BASE_URL
+  : import.meta.env.BASE_URL.replace(/\/$/, "") || undefined;
 
 export const router = createBrowserRouter(
   [
@@ -110,7 +164,11 @@ export const router = createBrowserRouter(
       children: [
         {
           index: true,
-          element: <PlanVisualizerPage />,
+          element: __LOCAL_QUERY_ENGINE__ ? (
+            <LocalWorkspace />
+          ) : (
+            <PlanVisualizerPage />
+          ),
         },
         {
           path: "settings/*",

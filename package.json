@@ -5,7 +5,9 @@
   "description": "Visualize DataFusion execution plans as interactive diagrams",
   "scripts": {
     "dev": "vite",
+    "stage:query": "sh tools/stage-query.sh",
     "build": "tsc && vite build",
+    "build:pages": "node tools/query-release.ts build",
     "preview": "tsc && vite build && vite preview",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",

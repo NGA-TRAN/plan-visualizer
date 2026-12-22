@@ -1,1 +1,4 @@
 /// <reference types="vite/client" />
+
+declare const __LOCAL_QUERY_ENGINE__: boolean;
+declare const __QUERY_ENGINE_BASE__: string;
