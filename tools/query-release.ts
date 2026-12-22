@@ -27,14 +27,14 @@ export type ReleasePlan = {
 function approvedPlan(): ReleasePlan {
   return {
     active: {
-      version: "0.1.0-alpha.1",
-      url: "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.1.tgz",
-      sha256: "963e5b4ffcf9374f63b987f7083749cbfbcdffcf2a74bd85617b04f038a3d170",
+      version: "0.1.0-alpha.2",
+      url: "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.2.tgz",
+      sha256: "9dd1c0db3d86757e68c350d7b62918de5bca9e316b8b68de1362ff4497744462",
       rights: {
         decision:
-          "Apache-2.0, Tiny shop and Bike share v1; https://www.npmjs.com/package/plan-query-engine/v/0.1.0-alpha.1",
+          "Apache-2.0, Tiny shop and Bike share v1; https://www.npmjs.com/package/plan-query-engine/v/0.1.0-alpha.2",
         approvedSha256:
-          "963e5b4ffcf9374f63b987f7083749cbfbcdffcf2a74bd85617b04f038a3d170",
+          "9dd1c0db3d86757e68c350d7b62918de5bca9e316b8b68de1362ff4497744462",
         browserUseAndCaching: true,
         publicReleaseAndForks: true,
         datasetsAndPresets: true,
