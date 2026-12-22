@@ -1,0 +1,48 @@
+The elkjs 0.9.3 release notes identify Eclipse Layout Kernel (ELK) 0.9.1
+as the base and include the port placement change from ELK pull request 955:
+https://github.com/kieler/elkjs/releases/tag/0.9.3
+
+Download and extract the ELK v0.9.1 source archive:
+https://github.com/eclipse/elk/archive/62d5909f96fad541bc101ad52dabaece6b7eab7e.zip
+
+View the additional change and its source diff:
+https://github.com/eclipse/elk/commit/7ca51784e42a24201f29bc13e458728b6fc61cdc
+
+The elkjs build looks for ELK in ../elk by default. See elkSources and
+copyElk for the source directories, exclusions and preprocessing:
+https://github.com/kieler/elkjs/blob/a8304cf79fde75bc2ab1a89d28320f53f8637436/build.gradle
+
+These references identify the documented base and change, not an exact
+Java source checkout for the published worker.
+
+Excerpt from the ELK project notice (full project notice and credits):
+https://github.com/eclipse/elk/blob/62d5909f96fad541bc101ad52dabaece6b7eab7e/NOTICE.md
+
+This content is produced and maintained by the Eclipse Layout Kernel project.
+
+* Project home: https://projects.eclipse.org/projects/modeling.elk
+
+## Trademarks
+
+ Eclipse Layout Kernel is a trademark of the Eclipse Foundation.
+
+## Copyright
+
+All content is the property of the respective authors or their employers. For
+more information regarding authorship of content, please consult the listed
+source code repository logs.
+
+## Declared Project Licenses
+
+This program and the accompanying materials are made available under the
+terms of the Eclipse Public License 2.0 which is available at
+http://www.eclipse.org/legal/epl-2.0.
+
+SPDX-License-Identifier: EPL-2.0
+
+## Source Code
+
+The project maintains the following source code repositories:
+
+* https://github.com/eclipse/elk
+* https://github.com/eclipse/elk-models

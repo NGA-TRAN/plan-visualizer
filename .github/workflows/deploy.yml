@@ -60,6 +60,7 @@ jobs:
             --branch master --event push --status success --limit 2 \
             --json headSha --jq '.[].headSha')
           unset GH_TOKEN
+          hosts=()
           for sha in $releases; do
             git fetch --no-tags --depth=1 origin "$sha"
             previous="$RUNNER_TEMP/$sha"
@@ -67,7 +68,9 @@ jobs:
             (cd "$previous" && npm ci && npm run build)
             # Copy after Workbox runs: no old HTML, workers or extra precaching.
             rsync -a --ignore-existing "$previous/dist/assets/" dist/assets/
+            hosts+=("$previous")
           done
+          node tools/verify-host-notices.mjs dist "${hosts[@]}"
 
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/master'

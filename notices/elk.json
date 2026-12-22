@@ -1,0 +1,7 @@
+{
+  "elkjs 0.9.3 – source and Kiel University notices": ["elkjs.txt"],
+  "elkjs 0.9.3 – Eclipse Layout Kernel": ["elk.txt"],
+  "elkjs 0.9.3 – Google web-worker browser shim": ["worker.txt", "Apache-2.0.txt"],
+  "elkjs 0.9.3 – Browserify module loader and wrapper": ["browser-pack.txt", "umd.txt"],
+  "elkjs 0.9.3 – Babel class helpers": ["babel.txt"]
+}

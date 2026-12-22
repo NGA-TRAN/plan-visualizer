@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
+import { notices } from './notices'
 
 // Base path for GitHub Pages (repository name)
 const base = process.env.GITHUB_PAGES === 'true' ? '/plan-visualizer/' : '/'
@@ -11,6 +12,7 @@ export default defineConfig({
   base,
   plugins: [
     react(),
+    notices(),
     VitePWA({
       // Don't evict the running version's lazy chunks from under open tabs.
       registerType: 'prompt',
