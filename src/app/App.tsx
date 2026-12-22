@@ -14,12 +14,7 @@ export function App() {
     <>
       <OfflineIndicator />
       <Suspense fallback={<LoadingOverlay message="Loading application..." />}>
-        <RouterProvider
-          router={router}
-          future={{
-            v7_startTransition: true,
-          }}
-        />
+        <RouterProvider router={router} />
       </Suspense>
       <ToastContainer />
       <InstallPrompt />
