@@ -495,6 +495,12 @@ test("failed initialization, invalid SQL and cancellation recover without stale 
 test("a missing local module can be retried without refreshing or starting SQL", async ({
   page,
 }) => {
+  const imports: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith(`/${runtime}index.js`)) {
+      imports.push(request.url());
+    }
+  });
   await page.route(`**/${runtime}index.js*`, (route) => route.abort(), {
     times: 1,
   });
@@ -502,10 +508,14 @@ test("a missing local module can be retried without refreshing or starting SQL",
   await expect(page.getByRole("alert")).toContainText(
     "Query Engine is unavailable",
   );
+  const originalPage = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("textbox", { name: "SQL draft" })).toHaveValue(
     /INNER JOIN users/,
   );
+  // Browsers can remember failed module imports for the life of the page.
+  expect(new Set(imports).size).toBe(2);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(originalPage);
   expect(page.workers()).toHaveLength(0);
 });
 

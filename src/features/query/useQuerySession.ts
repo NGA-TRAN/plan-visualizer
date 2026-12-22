@@ -25,7 +25,7 @@ export function useQuerySession() {
 
     async function initialize() {
       try {
-        const runtime = await loadEngine();
+        const runtime = await loadEngine(attempt);
         if (disposed) return;
         const datasets = runtime.listDatasets();
         const initialDataset = datasets.find(
