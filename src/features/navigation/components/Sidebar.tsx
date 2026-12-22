@@ -1,7 +1,7 @@
 // Sidebar Component
 // Collapsible navigation sidebar
 
-import { Menu, X, PanelLeftClose, PanelLeft } from "lucide-react";
+import { FileText, Menu, X, PanelLeftClose, PanelLeft } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { Button } from "@/shared/components";
 import { NavGroup } from "./NavGroup";
@@ -82,7 +82,7 @@ export function Sidebar() {
         </div>
 
         {/* Navigation */}
-        <nav className="p-3 space-y-1 overflow-y-auto h-[calc(100vh-4rem)]">
+        <nav className="flex flex-col p-3 gap-1 overflow-y-auto h-[calc(100dvh-4rem)]">
           {navigationItems.map((item) => {
             if (item.children && item.children.length > 0) {
               return (
@@ -104,6 +104,20 @@ export function Sidebar() {
               />
             );
           })}
+          <a
+            href={`${import.meta.env.BASE_URL}notices.html`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Third-party notices"
+            title="Third-party notices (opens in a new tab)"
+            className={cn(
+              "mt-auto flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800",
+              !showExpandedContent && "justify-center px-2",
+            )}
+          >
+            <FileText aria-hidden="true" className="h-5 w-5 shrink-0" />
+            {showExpandedContent && "Third-party notices"}
+          </a>
         </nav>
       </aside>
     </>

@@ -1,0 +1,29 @@
+{
+  "Assistant 3.000 (Regular, Medium, SemiBold, Bold)": [
+    "assistant.txt"
+  ],
+  "Cascadia Code 2005.150 (Regular)": [
+    "cascadia-code.txt"
+  ],
+  "Comic Shanns 1.3.0 (Regular)": [
+    "comic-shanns.txt"
+  ],
+  "Excalifont 1.000 (Regular)": [
+    "excalifont.txt"
+  ],
+  "Liberation Sans 1.05 (Regular, server-side font)": [
+    "liberation-sans.txt"
+  ],
+  "Lilita One 1.002 (Regular)": [
+    "lilitaone.txt"
+  ],
+  "Nunito 3.602 (weight 500)": [
+    "nunito.txt"
+  ],
+  "Virgil 001.001 (Regular)": [
+    "virgil.txt"
+  ],
+  "Xiaolai SC 3.11 (CJK fallback)": [
+    "xiaolai.txt"
+  ]
+}

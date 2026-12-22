@@ -1,0 +1,59 @@
+To obtain the elkjs 0.9.3 source, download and extract the release commit:
+https://github.com/kieler/elkjs/archive/a8304cf79fde75bc2ab1a89d28320f53f8637436.zip
+
+See src/js for the JavaScript API and entry points, src/java and
+src/java-additional for the worker sources specific to elkjs, and build.gradle
+for the build configuration. The Eclipse Layout Kernel sources are separate.
+The release includes the generated worker (lib/elk-worker.js) and the bundle
+(lib/elk.bundled.js), also available in the published npm package:
+https://registry.npmjs.org/elkjs/-/elkjs-0.9.3.tgz
+
+Shared header of src/js/elk-api.js, ElkJs.java and NodeJsModuleLinker.java:
+
+/*******************************************************************************
+ * Copyright (c) 2017 Kiel University and others.
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *******************************************************************************/
+
+Bundle entry point (src/js/main-node.js):
+
+/*******************************************************************************
+ * Copyright (c) 2021 Kiel University and others.
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0.
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *******************************************************************************/
+
+Worker helper (src/java-additional, SVGImage.java):
+
+/*******************************************************************************
+ * Copyright (c) 2018 Kiel University and others.
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *******************************************************************************/
+
+Worker adapter (src/java-additional, JsonAdapter.xtend):
+
+/**
+ * Copyright (c) 2017, 2019 Kiel University and others.
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Kiel University - initial API and implementation
+ */
