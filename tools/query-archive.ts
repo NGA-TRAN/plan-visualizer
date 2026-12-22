@@ -61,6 +61,7 @@ function unpack(input: Buffer) {
     "manifest.json",
     "LICENSE",
     "NOTICE",
+    "README.md",
   ]);
   const data = gunzipSync(input, { maxOutputLength: 96 * 1024 * 1024 });
   const files = new Map<string, Buffer>();
@@ -101,6 +102,8 @@ function unpack(input: Buffer) {
     assert(data.subarray(pos + size, next).every((b) => b === 0));
     pos = next;
   }
+  // README presence depends on the package version, checked below.
+  expected.delete("README.md");
   assert.equal(expected.size, 0, `Missing members: ${[...expected]}`);
   assert(data.length % block === 0 && data.length >= pos + 2 * block);
   assert(
@@ -121,6 +124,11 @@ function readPackage(input: Buffer, expected: string, pin?: Approval) {
   const pkg = JSON.parse(text("package.json"));
   assert.equal(pkg.name, "plan-query-engine");
   assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+  assert.equal(
+    files.has("README.md"),
+    pkg.version !== "0.1.0-alpha.1",
+    "Unexpected README.md layout for this version",
+  );
   assert.equal(pkg.license, "Apache-2.0");
   assert.equal(pkg.type, "module");
   assert.equal(pkg.main, "./index.js");

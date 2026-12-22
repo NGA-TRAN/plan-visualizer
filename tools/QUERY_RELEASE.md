@@ -45,12 +45,15 @@ Fetch it at build time, without redirects or credentials. Never resolve a
 moving tag or download code from the registry in the user's browser.
 
 The public format is a gzip-compressed POSIX ustar file, at most
-64 MiB compressed and 96 MiB expanded. Exactly ten nonempty regular members
+64 MiB compressed and 96 MiB expanded. Exactly eleven nonempty regular members
 under `package/`, without directory records, links or extended headers:
 
 - `index.js`, `worker.js`, `plan_query_engine.js`, `plan_query_engine_bg.wasm`
 - `index.d.ts`, `queryApi.d.ts`, `manifest.json`, `package.json`
 - `LICENSE`, `NOTICE` (UTF-8)
+- `README.md` (npm documentation, not copied to Pages)
+
+Only `0.1.0-alpha.1` uses the original ten-file layout without `README.md`.
 
 The ESM package must identify `plan-query-engine`, `Apache-2.0`, `./index.js`
 and `./index.d.ts`. The engine manifest must declare numeric `apiVersion: 1`,

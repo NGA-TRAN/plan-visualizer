@@ -66,6 +66,7 @@ function fixture(
     "plan_query_engine_bg.wasm": `fake wasm ${version}`,
     "index.d.ts": "// declarations",
     "queryApi.d.ts": "// declarations",
+    "README.md": "# Plan Query Engine\n\nInstall the browser package.",
     LICENSE: `Apache License\nVersion 2.0\nsynthetic fixture ${version}`,
     NOTICE: `Plan Query Engine\nThird-party notices — Query Engine\nApache DataFusion\nOliver Margetts\n${version}`,
   };
@@ -171,12 +172,34 @@ test("require an exact archive digest before opening, then verify reviewed texts
   }
 });
 
+test("only Alpha 1 lacks a README; documentation is never staged for Pages", async (t) => {
+  const old = fixture(t, "0.1.0-alpha.1", (f) => delete f["README.md"]);
+  const next = fixture(t, "0.1.0-alpha.2");
+  const release = await prepareRelease(
+    { active: next.pin, previous: [old.pin] },
+    async (url) => new Response(url === old.pin.url ? old.bytes : next.bytes),
+  );
+  for (const files of release.runtimes.values()) {
+    assert(!files.has("README.md"));
+    assert.equal(files.size, 6);
+  }
+  const missing = fixture(t, "0.1.0-alpha.2", (f) => delete f["README.md"]);
+  await assert.rejects(
+    prepareRelease(
+      { active: missing.pin, previous: [] },
+      async () => new Response(missing.bytes),
+    ),
+    /README/,
+  );
+});
+
 test("reject extras, links, duplicates, missing members and incompatible or private contents", async (t) => {
   for (const item of [
     fixture(t, "1.0.0", (f) => (f["extra.js"] = "// extra")),
     fixture(t, "1.0.0", undefined, "duplicate"),
     fixture(t, "1.0.0", undefined, "link"),
     fixture(t, "1.0.0", (f) => delete f["index.d.ts"]),
+    fixture(t, "1.0.0", (f) => (f["README.md"] = "")),
     fixture(t, "1.0.0", (f) => (f["worker.js"] = "")),
     fixture(
       t,
