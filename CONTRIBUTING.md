@@ -69,6 +69,92 @@ npm run dev
 
 The application will be available at `http://localhost:5173/` (or the next available port shown by Vite).
 
+### Optional local Query Engine (Alpha)
+
+`npm run dev` and `npm run build` need no engine. To test the same pinned
+package as Pages, run `npm ci`, then:
+
+```sh
+GITHUB_PAGES=true npm run build:pages
+GITHUB_PAGES=true node tools/query-release.ts test
+GITHUB_PAGES=true node node_modules/vite/bin/vite.js preview --host 127.0.0.1
+```
+
+For engine development, `npm run build` in
+[Plan Query Engine](https://github.com/NGA-TRAN/plan-query-engine) creates
+a private preview archive. Use it with its independently verified SHA-256.
+This is a separate path from the published package. Do not add a
+`file:` dependency or commit the tarball. After `npm ci`:
+
+```bash
+npm run stage:query -- /absolute/path/to/plan-query-engine-VERSION.tgz REPLACE_WITH_VERIFIED_DIGEST
+GITHUB_PAGES=true LOCAL_QUERY_ENGINE=true npm run dev -- --host 127.0.0.1 --port 5190 --strictPort
+```
+
+Open `http://127.0.0.1:5190/plan-visualizer/`, select **Query Engine (Alpha)**
+and run the Tiny shop join. Use **Explain Analyze** → **Visualize plan** to
+see metrics. Redraw changes the diagram without executing the query again.
+**Back to query** restores the draft and output in this session. Refresh
+does not restore or run SQL. Cancel terminates the active worker.
+
+For Bike share, choose either **Peak hour counts** under **Sample query**. Inspect the
+station ranges in the catalog and expand **DataFusion optimizer** to see
+the five overrides. Use **Explain** before and after changing **Input
+layout** to **Original batches**. The SQL and flags stay the same; the
+input distribution and ordering change. The join uses the entire station
+key, while the first aggregation also groups by hour.
+
+`GITHUB_PAGES=true LOCAL_QUERY_ENGINE=true npm run test:e2e` runs the
+integration tests on port 4177. Omit `GITHUB_PAGES` to test the root base.
+Do not run both suites together. Staging checks the declaration contract
+and writes only to ignored `build/query-engine/`. Never put the archive or
+its contents in `public/`. Restart without `LOCAL_QUERY_ENGINE` to disable.
+
+### Local production preview with Tiny shop and Bike share
+
+Use the same private npm tarball and SHA-256. No dev staging is needed.
+The preview accepts only the two v1 datasets. The runtime is served from the site
+under a versioned URL, never from an external service. The browser downloads
+the catalog on opening Query Engine and loads DataFusion on the first query
+action. Visualizer-only visits do not load or precache either.
+
+Both builds use the locked `plan-viz` 0.1.35. The alpha preview tests also
+verify the exported arrows on both four-partition examples using the
+[in-memory scan fix](https://github.com/NGA-TRAN/plan_viz/pull/104).
+
+Run the following in a subshell to keep the flags local. **Do not publish this
+build.** The engine has an Apache-2.0 license and third-party notices;
+this private package is not an approved release. See [release checks](tools/QUERY_RELEASE.md).
+
+```sh
+(
+  export GITHUB_PAGES=true
+  npm run build -- --outDir build/visualizer-only
+  export QUERY_ALPHA_PREVIEW=true
+  export QUERY_ARCHIVE=/absolute/path/to/plan-query-engine-VERSION.tgz
+  export QUERY_SHA256=REPLACE_WITH_VERIFIED_DIGEST
+  node --test tests/query-preview.test.ts
+  npm run build
+  npm run test:e2e
+  node tools/test-query-upgrade.mjs build/visualizer-only dist
+  node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5192 --strictPort
+)
+```
+
+Open `http://127.0.0.1:5192/plan-visualizer/`. Check the existing Visualizer,
+then use the sidebar to run a query, inspect the plan and return to the editor.
+To remove the optional files, stop the preview and rebuild with `npm run build`
+outside the subshell. The development flag `LOCAL_QUERY_ENGINE` alone never
+enables this production preview.
+
+The upgrade check uses installed Chrome and a temporary loopback server.
+To rehearse a release, substitute a Visualizer-only Pages build with the
+[offline update fix](https://github.com/NGA-TRAN/plan-visualizer/pull/39)
+for `build/visualizer-only`. It verifies that the current tab keeps its
+shared diagram or SQL draft and results through activation, while a second
+tab opens the updated app offline. Missing optional files must not trigger
+a Visualizer refresh.
+
 ### Building for Production
 
 Build the project for production:
@@ -187,9 +273,10 @@ such as `notices.html` must not enter React Router.
 
 For browsers without a working offline cache, Pages
 also retains two previous builds' hashed `assets/`. CI rebuilds the last
-two successful `master` deployments when available and copies only
+two successful `master` deployments with their original package pins and copies only
 missing assets **after** the current precache manifest is generated. Old
-HTML and service workers are never copied. The first release has no fallback.
+HTML and service workers are never copied. See [release checks](tools/QUERY_RELEASE.md)
+for the engine archive and rollback requirements.
 
 If an import still fails, **Refresh now** saves the current plan and view
 settings in this tab's session storage for one reload. The editor removes

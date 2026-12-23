@@ -34,10 +34,17 @@ jobs:
         run: npm run lint
 
       - name: Type check
-        run: npm run type-check
+        run: |
+          npm run type-check
+          node node_modules/typescript/bin/tsc -p tools/tsconfig.query-release.json
+
+      - name: Test package checks, upgrades and rollback
+        run: node --test tools/query-release.test.ts
+        env:
+          GITHUB_PAGES: "true"
 
       - name: Build application
-        run: npm run build
+        run: npm run build:pages
         env:
           GITHUB_PAGES: "true"
 
@@ -45,7 +52,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Browser smoke tests
-        run: npm run test:e2e
+        run: node tools/query-release.ts test
         env:
           GITHUB_PAGES: "true"
 
@@ -61,15 +68,27 @@ jobs:
             --json headSha --jq '.[].headSha')
           unset GH_TOKEN
           hosts=()
+          builds=()
           for sha in $releases; do
             git fetch --no-tags --depth=1 origin "$sha"
-            previous="$RUNNER_TEMP/$sha"
+            previous="$RUNNER_TEMP/${#hosts[@]}-$sha"
             git worktree add --detach "$previous" "$sha"
-            (cd "$previous" && npm ci && npm run build)
-            # Copy after Workbox runs: no old HTML, workers or extra precaching.
-            rsync -a --ignore-existing "$previous/dist/assets/" dist/assets/
+            (
+              cd "$previous"
+              npm ci
+              # Older Visualizer-only commits predate the Pages-specific build.
+              if node -e 'process.exit(require("./package.json").scripts["build:pages"] ? 0 : 1)'; then
+                npm run build:pages
+              else
+                npm run build
+              fi
+            )
             hosts+=("$previous")
+            builds+=("$previous/dist")
           done
+          # Never copy a prior HTML entry, service worker or runtime directory.
+          node tools/query-release.ts retain "${builds[@]}"
+          node tools/query-release.ts verify
           node tools/verify-host-notices.mjs dist "${hosts[@]}"
 
       - name: Upload Pages artifact

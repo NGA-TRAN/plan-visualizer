@@ -1,0 +1,505 @@
+import { useRef, useState } from "react";
+import { ArrowLeft, Database, Play, Square } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { QueryEngineLabel } from "@/features/navigation/components/QueryEngineLabel";
+import { QUERY_ROUTE } from "@/features/navigation/queryRoute";
+import { Button, Card } from "@/shared/components";
+import { cn } from "@/shared/utils/cn";
+import type {
+  DatasetManifest,
+  OptimizerSettings,
+  QueryRequest,
+} from "./engine";
+import {
+  OptimizerOptions,
+  rangeOptimizer,
+  sameOptimizer,
+} from "./OptimizerOptions";
+import { QueryCatalog } from "./QueryCatalog";
+import { QueryOutput, QueryPlan, planFor } from "./QueryOutput";
+import {
+  useQueryRunner,
+  useQuerySession,
+  type Session,
+} from "./useQuerySession";
+
+const missingPlan = (
+  <p role="status">
+    No query plan is available in this session. Go back and run a query to
+    create one.
+  </p>
+);
+
+export default function QueryPanel() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const planView = new URLSearchParams(location.search).get("view") === "plan";
+  const { session, error, retry } = useQuerySession();
+
+  function backToQuery() {
+    if (location.state?.fromQuery) navigate(-1);
+    else navigate(QUERY_ROUTE, { replace: true });
+  }
+
+  return (
+    <section className="min-w-0 space-y-3 text-gray-900 dark:text-gray-100">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold">
+          <QueryEngineLabel />
+        </h2>
+        {planView ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            leftIcon={<ArrowLeft aria-hidden size={16} />}
+            onClick={backToQuery}
+          >
+            Back to query
+          </Button>
+        ) : (
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
+            <span>DataFusion · Runs locally in your browser</span>
+            {import.meta.env.PROD && (
+              <span className="whitespace-nowrap">
+                <a
+                  className="underline"
+                  href={`${__QUERY_ENGINE_BASE__}LICENSE.txt`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Engine license
+                </a>
+                {" · "}
+                <a
+                  className="underline"
+                  href={`${__QUERY_ENGINE_BASE__}NOTICE.txt`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Engine notices
+                </a>
+              </span>
+            )}
+          </p>
+        )}
+      </div>
+      {session ? (
+        <Workspace
+          session={session}
+          planView={planView}
+          selectedId={location.state?.runId}
+        />
+      ) : planView ? (
+        missingPlan
+      ) : error ? (
+        <Card className="space-y-3 p-4">
+          <p role="alert" className="break-words text-sm">
+            Query Engine is unavailable. {error}
+          </p>
+          <Button size="sm" onClick={retry}>
+            Retry
+          </Button>
+        </Card>
+      ) : (
+        <p role="status" className="text-sm">
+          Loading Query Engine…
+        </p>
+      )}
+    </section>
+  );
+}
+
+const fields = [
+  { key: "targetPartitions", label: "Target partitions", min: 1, max: 64 },
+  { key: "batchSize", label: "Batch size", min: 1, max: 65536 },
+  { key: "previewRows", label: "Preview rows", min: 0, max: 10000 },
+] as const;
+
+type WorkspaceProps = {
+  session: Session;
+  planView: boolean;
+  selectedId?: string;
+};
+
+function datasetKey({ dataset }: DatasetManifest) {
+  return dataset.version === "1"
+    ? dataset.id
+    : `${dataset.id}@${dataset.version}`;
+}
+
+function initialEditor(manifest: DatasetManifest, session: Session) {
+  const tinyShop = manifest === session.initialDataset;
+  return {
+    draft: tinyShop ? session.initialSql : (manifest.presets[0]?.sql ?? ""),
+    options: {
+      targetPartitions: "2",
+      batchSize: tinyShop ? "3" : "1024",
+      previewRows: "50",
+      rangeLayout: false,
+      optimizer: {} as OptimizerSettings,
+    },
+  };
+}
+
+function Workspace({ session, planView, selectedId }: WorkspaceProps) {
+  const navigate = useNavigate();
+  const [manifest, setManifest] = useState(session.initialDataset);
+  const [catalogOpen, setCatalogOpen] = useState(
+    () => window.matchMedia("(min-width: 768px)").matches,
+  );
+  const [editors, setEditors] = useState(
+    () => new Map<DatasetManifest, ReturnType<typeof initialEditor>>(),
+  );
+  const { draft, options } =
+    editors.get(manifest) ?? initialEditor(manifest, session);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const { completed, status, execute, cancel, reset } = useQueryRunner(
+    session.engine,
+  );
+  const busy = status.kind === "pending";
+  const disabled = busy || !draft.trim();
+  const preset = manifest.presets.find(({ sql }) => sql === draft);
+  const { dataset } = manifest;
+  const targetPartitions = Number(options.targetPartitions);
+  const batchSize = Number(options.batchSize);
+  const previewRows = Number(options.previewRows);
+  const request = completed?.run.request;
+  const previous =
+    status.kind !== "success" ||
+    request?.sql !== draft ||
+    request.dataset.id !== dataset.id ||
+    request.dataset.version !== dataset.version ||
+    request.settings.targetPartitions !== targetPartitions ||
+    request.settings.batchSize !== batchSize ||
+    !!request.settings.rangeLayout !== options.rangeLayout ||
+    !sameOptimizer(request.settings.optimizer, options.optimizer) ||
+    !options.previewRows ||
+    request.previewRows !== previewRows;
+
+  function selectDataset(key: string) {
+    const next = session.datasets.find((item) => datasetKey(item) === key);
+    if (!next || next === manifest) return;
+    reset();
+    setManifest(next);
+  }
+
+  function setEditor(editor: ReturnType<typeof initialEditor>) {
+    setEditors((current) => new Map(current).set(manifest, editor));
+  }
+
+  function setDraft(sql: string) {
+    setEditor({ draft: sql, options });
+  }
+
+  function insert(name: string) {
+    const input = textarea.current;
+    if (!input) return;
+    input.setRangeText(name, input.selectionStart, input.selectionEnd, "end");
+    setDraft(input.value);
+    input.focus();
+  }
+
+  function submit(action: QueryRequest["action"]) {
+    if (disabled || !form.current?.reportValidity()) return;
+    void execute({
+      action,
+      sql: draft,
+      dataset,
+      settings: {
+        targetPartitions,
+        batchSize,
+        ...(manifest.rangeTables && {
+          rangeLayout: options.rangeLayout,
+          optimizer: options.optimizer,
+        }),
+      },
+      previewRows,
+    });
+  }
+
+  return (
+    <>
+      {/* Keep the editor, selection and its scroll containers mounted on Back. */}
+      <div hidden={planView}>
+        <Card
+          role="region"
+          aria-label="Query editor"
+          className="@container max-h-[calc(100dvh-11rem)] min-h-56 overflow-auto"
+        >
+          <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-3 text-sm dark:border-gray-700">
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={catalogOpen}
+              aria-controls={catalogOpen ? "query-catalog" : undefined}
+              leftIcon={<Database aria-hidden size={15} />}
+              onClick={() => setCatalogOpen(!catalogOpen)}
+            >
+              Catalog
+            </Button>
+            <label className="flex min-w-0 max-w-full flex-auto items-center gap-2 @xl:flex-none">
+              Dataset
+              <select
+                className="input min-w-0 py-1.5"
+                value={datasetKey(manifest)}
+                onChange={(event) => selectDataset(event.target.value)}
+              >
+                {session.datasets.map((item) => (
+                  <option key={datasetKey(item)} value={datasetKey(item)}>
+                    {item.label}
+                    {item.dataset.version !== "1" &&
+                      ` v${item.dataset.version}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-auto items-center gap-2 @xl:ml-auto @xl:flex-none">
+              <span className="shrink-0">Sample query</span>
+              <select
+                aria-describedby={
+                  manifest.rangeTables ? "query-sample-help" : undefined
+                }
+                className="input min-w-0 py-1.5"
+                value={preset?.id ?? ""}
+                onChange={(event) => {
+                  const selected = manifest.presets.find(
+                    ({ id }) => id === event.target.value,
+                  );
+                  if (!selected) return;
+                  if (selected.rangeLayout && manifest.rangeTables) {
+                    setEditor({
+                      draft: selected.sql,
+                      options: {
+                        ...options,
+                        targetPartitions: "4",
+                        rangeLayout: true,
+                        optimizer: rangeOptimizer,
+                      },
+                    });
+                  } else if (preset?.rangeLayout) {
+                    setEditor({
+                      draft: selected.sql,
+                      options: {
+                        ...options,
+                        targetPartitions: "2",
+                        rangeLayout: false,
+                        optimizer: {},
+                      },
+                    });
+                  } else setDraft(selected.sql);
+                }}
+              >
+                <option value="" disabled>
+                  Custom SQL
+                </option>
+                {manifest.presets.map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {manifest.rangeTables && (
+              <p
+                id="query-sample-help"
+                className="w-full text-xs text-gray-600 dark:text-gray-300"
+              >
+                Peak hour samples also set the input layout, target partitions
+                and optimizer options.
+              </p>
+            )}
+          </div>
+
+          <div
+            className={cn(
+              "grid grid-cols-1",
+              catalogOpen && "@2xl:grid-cols-[min(36%,20rem)_minmax(0,1fr)]",
+            )}
+          >
+            {catalogOpen && (
+              <QueryCatalog
+                key={datasetKey(manifest)}
+                manifest={manifest}
+                rangeLayout={options.rangeLayout}
+                insert={insert}
+              />
+            )}
+            <div className="min-w-0 space-y-4 p-3 @xl:p-4">
+              <form
+                ref={form}
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  submit("run");
+                }}
+              >
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <label
+                      className="text-sm font-medium"
+                      htmlFor="query-draft"
+                    >
+                      SQL draft
+                    </label>
+                    <span className="hidden text-xs text-gray-600 dark:text-gray-300 @lg:inline">
+                      Ctrl / ⌘ + Enter to run
+                    </span>
+                  </div>
+                  <textarea
+                    id="query-draft"
+                    className="input block min-h-32 resize-y bg-gray-50 font-mono text-sm leading-6 dark:bg-gray-900"
+                    ref={textarea}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    rows={6}
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        (event.ctrlKey || event.metaKey)
+                      ) {
+                        event.preventDefault();
+                        submit("run");
+                      }
+                    }}
+                  />
+                </div>
+                <div className="grid max-w-md grid-cols-3 items-end gap-2 @xl:gap-3">
+                  {fields.map(({ key, label, min, max }) => (
+                    <label
+                      key={key}
+                      className="min-w-0 text-xs font-medium text-gray-700 dark:text-gray-300"
+                    >
+                      {label}
+                      <input
+                        required
+                        type="number"
+                        min={min}
+                        max={max}
+                        title={
+                          key === "previewRows"
+                            ? "Limits the displayed preview, not the rows processed."
+                            : `Whole number from ${min} to ${max}`
+                        }
+                        value={options[key]}
+                        onChange={(event) =>
+                          setEditor({
+                            draft,
+                            options: { ...options, [key]: event.target.value },
+                          })
+                        }
+                        className="input mt-1 px-2 py-1.5 text-sm"
+                      />
+                    </label>
+                  ))}
+                </div>
+                {manifest.rangeTables && (
+                  <OptimizerOptions
+                    range={options.rangeLayout}
+                    values={options.optimizer}
+                    onLayout={(rangeLayout) =>
+                      setEditor({ draft, options: { ...options, rangeLayout } })
+                    }
+                    onChange={(optimizer) =>
+                      setEditor({ draft, options: { ...options, optimizer } })
+                    }
+                  />
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    type="submit"
+                    disabled={disabled}
+                    leftIcon={<Play aria-hidden size={14} />}
+                  >
+                    Run
+                  </Button>
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    disabled={disabled}
+                    onClick={() => submit("explain")}
+                  >
+                    Explain
+                  </Button>
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    disabled={disabled}
+                    onClick={() => submit("analyze")}
+                  >
+                    Explain Analyze
+                  </Button>
+                  {busy && (
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant="danger"
+                      onClick={cancel}
+                      leftIcon={<Square aria-hidden size={12} />}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-gray-600 dark:text-gray-300">
+                  Explain shows the plan without running the query. Explain
+                  Analyze runs it and collects metrics.
+                </p>
+              </form>
+              {busy && (
+                <p role="status" className="text-sm">
+                  {status.action === "explain"
+                    ? "Planning query…"
+                    : "Running query…"}
+                </p>
+              )}
+              {status.kind === "error" && (
+                <p
+                  role="alert"
+                  className="max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200"
+                >
+                  {status.message}
+                </p>
+              )}
+              {status.kind === "cancelled" && (
+                <p role="status" className="text-sm">
+                  Query cancelled.
+                </p>
+              )}
+              {completed && (
+                <QueryOutput
+                  key={completed.run.request.id}
+                  completed={completed}
+                  previous={previous}
+                  busy={busy}
+                  visualize={() =>
+                    navigate(`${QUERY_ROUTE}&view=plan`, {
+                      state: {
+                        fromQuery: true,
+                        runId: completed.run.request.id,
+                      },
+                    })
+                  }
+                />
+              )}
+            </div>
+          </div>
+        </Card>
+      </div>
+      {planView &&
+        (completed &&
+        selectedId === completed.run.request.id &&
+        planFor(completed.run)?.trim() ? (
+          <QueryPlan key={selectedId} run={completed.run} previous={previous} />
+        ) : (
+          missingPlan
+        ))}
+    </>
+  );
+}

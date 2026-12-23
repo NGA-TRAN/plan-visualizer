@@ -3,6 +3,7 @@
 
 import { useAppStore, useNavigationItems, useSidebarCollapsed } from "@/store";
 import { useLocation } from "react-router-dom";
+import { isQueryRoute, QUERY_ROUTE } from "../queryRoute";
 
 export function useNavigation() {
   const location = useLocation();
@@ -16,6 +17,8 @@ export function useNavigation() {
   // Check if a route is active
   const isActiveRoute = (route?: string) => {
     if (!route) return false;
+    if (__LOCAL_QUERY_ENGINE__ && isQueryRoute(location))
+      return route === QUERY_ROUTE;
     return location.pathname === route;
   };
 

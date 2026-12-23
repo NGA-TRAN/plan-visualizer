@@ -10,6 +10,13 @@ Visualize Apache DataFusion physical execution plans as interactive, color-coded
 - Click **Share** to copy a link that restores the plan text and selected display settings, then automatically opens its diagram. Older links still open in Normal mode.
 - Use light/dark themes, desktop/mobile layouts, and offline access after the app is cached.
 
+**[Query Engine (Alpha)](docs/query-engine-alpha.md)** is optional. Use the
+sidebar to run SQL against Tiny shop or Bike share, inspect results, and
+visualize the resulting DataFusion plan. SQL runs in the browser using
+[Plan Query Engine](https://github.com/NGA-TRAN/plan-query-engine).
+Start online for the first query. Opening the Visualizer alone does not
+download the engine.
+
 Share links contain compressed plan text and display settings and need no backend or account. Manual diagram edits are saved through JSON export. Very large plans must be shared as text files.
 
 Metric interpretation is automatic: paste or upload a plan, choose **Labels** or **Labels + heatmap**, and click **Visualize**. The app applies supported DataFusion metric definitions and distributed task interpretation when they enable numeric comparison. These are assumptions about the supported format, not verified producer metadata; unfamiliar producers may use different units or task keys. Values that cannot be compared remain reported labels without a heatmap. Missing values display **Not reported**; measured zero remains distinct. Display changes apply on **Visualize**, which regenerates the diagram. The two metrics samples are synthetic teaching examples. Encoded plans may store metric values approximately, within the dump's relative accuracy; the diagram does not mark which values are approximate.

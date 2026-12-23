@@ -2,13 +2,15 @@
 // Generates navigation items for the sidebar
 
 import type { NavigationItem } from "@/types";
+import { QUERY_ENGINE_LABEL } from "@/features/navigation/components/QueryEngineLabel";
+import { QUERY_ROUTE } from "@/features/navigation/queryRoute";
 
 // =============================================================================
 // Navigation Items
 // =============================================================================
 
 export function generateNavigationItems(): NavigationItem[] {
-  return [
+  const items = [
     {
       id: "nav-plan-visualizer",
       label: "Plan Visualizer",
@@ -16,6 +18,15 @@ export function generateNavigationItems(): NavigationItem[] {
       route: "/",
     },
   ];
+  if (__LOCAL_QUERY_ENGINE__) {
+    items.push({
+      id: "nav-query",
+      label: QUERY_ENGINE_LABEL,
+      icon: "database",
+      route: QUERY_ROUTE,
+    });
+  }
+  return items;
 }
 
 // =============================================================================

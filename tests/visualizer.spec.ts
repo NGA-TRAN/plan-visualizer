@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { alpha } from "./query-mode";
 
 declare global {
   interface Window {
@@ -59,6 +60,20 @@ async function visualize(page: Page) {
 test.describe("startup budget", () => {
   // Measure foreground loading separately from the offline cache download.
   test.use({ serviceWorkers: "block" });
+
+  test("query URLs respect the build flag and cannot restore a missing result", async ({
+    page,
+  }) => {
+    await page.goto("./?tool=query&view=plan");
+    if (alpha) {
+      await expect(page.getByText(/No query plan is available/)).toBeVisible();
+      expect(page.workers()).toHaveLength(0);
+      return;
+    }
+    await expect(page).toHaveTitle("Plan Visualizer");
+    await expect(page.locator("#plan-input")).toBeVisible();
+    await expect(page.getByText(/Query Engine/)).toHaveCount(0);
+  });
 
   test("loads the input UI without loading the editor", async ({ page }) => {
     await page.goto("./", { waitUntil: "networkidle" });
