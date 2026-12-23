@@ -10,9 +10,9 @@ part of the offline app and requires no scripts or external fonts.
   terms. The MIT text for `plan-viz` is reproduced as distributed.
 - [Fonts](fonts), [WebAssembly](wasm) and the [ELK graph layout](elk)
   include material not listed separately by the JavaScript bundler.
-- Browser code is bundled and minified. The current Workbox service worker
-  includes a loader generated from the `loader.ejs` template. Previous
-  deployments contribute only files under `assets/`, not their workers.
+- Browser code is bundled and minified. The [service worker](../src/sw.ts)
+  bundles Workbox precaching. Previous deployments contribute only files
+  under `assets/`, not their workers.
 
 ### Scope of supplemental notices
 

@@ -7,14 +7,35 @@ const plan = "FilterExec: id@0 > 10\n  DataSourceExec: partitions=4";
 // Serve the real preview and service worker at one origin. Change the asset
 // directory on deploy so every lazy import has a different URL. No fallback
 // files here: the old tab must work even if the network is unavailable.
-async function deployment(preview: string) {
-  let assets = "assets/";
+async function deployment(preview: string, initial = "assets/") {
+  let assets = initial;
   const base = new URL(preview).pathname;
   const server = createServer(async (req, res) => {
     const directory = assets;
     const path = new URL(req.url!, preview).pathname;
+    // Before notices existed, every navigation (even notices.html) was
+    // answered with the previous app shell, which had no notices route.
+    if (directory === "legacy/") {
+      res.setHeader("Cache-Control", "no-store");
+      if (path === base + "sw.js") {
+        res.setHeader("Content-Type", "application/javascript");
+        res.end(`
+          self.addEventListener("activate", e => e.waitUntil(clients.claim()));
+          self.addEventListener("fetch", e => {
+            if (e.request.mode === "navigate") e.respondWith(new Response(
+              "<h1>Old app shell</h1>", {headers: {"Content-Type": "text/html"}}
+            ));
+          });
+        `);
+      } else {
+        res.setHeader("Content-Type", "text/html");
+        res.end(`<script>navigator.serviceWorker.register("./sw.js")</script>`);
+      }
+      return;
+    }
     if (
       !path.startsWith(base) ||
+      path.startsWith(base + "assets/broken/") ||
       (path.startsWith(base + "assets") && !path.startsWith(base + directory))
     ) {
       res.writeHead(404).end();
@@ -29,12 +50,16 @@ async function deployment(preview: string) {
       "Cache-Control": "no-store",
     });
     if (/javascript|html|css/.test(type)) {
-      let text = (await response.text()).replaceAll("assets/", directory);
+      // Change the file URLs, not the worker's assets/ scope.
+      let text = (await response.text()).replace(
+        /assets\/(?=[\w.-])/g,
+        directory,
+      );
       // A real rebuild also gives the rewritten HTML a new Workbox cache key.
       if (path === base + "sw.js" && directory !== "assets/") {
         text = text.replace(
-          /(index\.html["'],\s*["']?revision["']?:\s*["'])/,
-          "$1next-",
+          /("revision":")([^"]+)(","url":"index\.html")/,
+          `$1${directory.split("/")[1]}-$2$3`,
         );
       }
       res.end(text);
@@ -60,6 +85,63 @@ async function visualize(page: Page) {
   await expect(page.locator(".excalidraw canvas").first()).toBeVisible();
 }
 
+async function updateWhileOpen(tab: Page) {
+  await tab.evaluate(async () => {
+    const previous = navigator.serviceWorker.controller;
+    const registration = await navigator.serviceWorker.ready;
+    await registration.update();
+    if (navigator.serviceWorker.controller === previous) {
+      await new Promise<void>((resolve) =>
+        navigator.serviceWorker.addEventListener(
+          "controllerchange",
+          () => resolve(),
+          {
+            once: true,
+          },
+        ),
+      );
+    }
+  });
+}
+
+test("an old offline app cannot hide the sidebar link or swallow notices in new tabs", async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  const site = await deployment(baseURL!, "legacy/");
+  try {
+    await page.goto(site.url);
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.state === "activated",
+    );
+    const other = await context.newPage();
+    await other.goto(site.url + "notices.html");
+    await expect(other.getByRole("heading")).toHaveText("Old app shell");
+    site.publish("assets/");
+    await updateWhileOpen(page);
+    // The previous worker already returned the wrong document. Don't
+    // require a user who landed on the error page to know to reload it.
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText(
+      "Third-party notices",
+    );
+    await other.reload();
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText(
+      "Third-party notices",
+    );
+    await other.goto(site.url);
+    const link = other.getByRole("link", { name: "Third-party notices" });
+    await expect(link).toBeInViewport();
+    const opened = context.waitForEvent("page");
+    await link.click();
+    await expect((await opened).getByRole("heading", { level: 1 })).toHaveText(
+      "Third-party notices",
+    );
+  } finally {
+    site.close();
+  }
+});
+
 test("an open tab keeps its first lazy visualization across upgrade and rollback", async ({
   context,
   browser,
@@ -67,7 +149,8 @@ test("an open tab keeps its first lazy visualization across upgrade and rollback
 }) => {
   const site = await deployment(baseURL!);
   try {
-    for (const next of ["assets-next/", "assets/"]) {
+    for (const next of ["assets/next/", "assets/"]) {
+      const entry = new RegExp(`${next}index-`);
       const tab = await context.newPage();
       await tab.goto(site.url);
       await tab.locator("#plan-input").fill(plan);
@@ -75,28 +158,25 @@ test("an open tab keeps its first lazy visualization across upgrade and rollback
         () => navigator.serviceWorker.controller?.state === "activated",
       );
       site.publish(next);
-      await tab.evaluate(async () => {
-        await (await navigator.serviceWorker.ready).update();
-      });
-      await expect
-        .poll(() =>
-          tab.evaluate(async () =>
-            Boolean((await navigator.serviceWorker.ready).waiting),
-          ),
-        )
-        .toBe(true);
+      await updateWhileOpen(tab);
       const fresh = await browser.newPage();
       try {
         await fresh.goto(site.url);
         await expect(
           fresh.locator("script[type=module]").first(),
-        ).toHaveAttribute("src", new RegExp(next));
+        ).toHaveAttribute("src", entry);
         await fresh.locator("#plan-input").fill(plan);
         await visualize(fresh);
       } finally {
         await fresh.close();
       }
       await context.setOffline(true);
+      const current = await context.newPage();
+      await current.goto(site.url);
+      await expect(
+        current.locator("script[type=module]").first(),
+      ).toHaveAttribute("src", entry);
+      await current.close();
       await expect(tab.locator("#plan-input")).toHaveValue(plan);
       await visualize(tab);
       await context.setOffline(false);
@@ -105,9 +185,74 @@ test("an open tab keeps its first lazy visualization across upgrade and rollback
       await reopened.goto(site.url);
       await expect(
         reopened.locator("script[type=module]").first(),
-      ).toHaveAttribute("src", new RegExp(next));
+      ).toHaveAttribute("src", entry);
       await reopened.close();
     }
+  } finally {
+    site.close();
+  }
+});
+
+test("retired chunks expire after their original tab closes", async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  const site = await deployment(baseURL!);
+  try {
+    await page.goto(site.url);
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.state === "activated",
+    );
+    const entry = await page
+      .locator("script[type=module]")
+      .first()
+      .getAttribute("src");
+    const cached = (tab: Page) =>
+      tab.evaluate(async (src) => Boolean(await caches.match(src)), entry!);
+    site.publish("assets/next/");
+    await updateWhileOpen(page);
+    const later = await context.newPage();
+    await later.goto(site.url);
+    expect(await cached(later)).toBe(true);
+    await page.close();
+    site.publish("assets/third/");
+    await updateWhileOpen(later);
+    await expect.poll(() => cached(later)).toBe(false);
+  } finally {
+    site.close();
+  }
+});
+
+test("a failed download leaves the last complete build usable offline", async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  const site = await deployment(baseURL!);
+  try {
+    await page.goto(site.url);
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.state === "activated",
+    );
+    site.publish("assets/broken/");
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      const failed = new Promise<void>((resolve) => {
+        registration.addEventListener("updatefound", () => {
+          const candidate = registration.installing!;
+          candidate.addEventListener("statechange", () => {
+            if (candidate.state === "redundant") resolve();
+          });
+        });
+      });
+      await registration.update();
+      await failed;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator("#plan-input").fill(plan);
+    await visualize(page);
   } finally {
     site.close();
   }

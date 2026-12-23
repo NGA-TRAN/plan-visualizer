@@ -178,9 +178,14 @@ automatically publishes to [GitHub Pages](https://nga-tran.github.io/plan-visual
 Check that the deployment job succeeds before treating a change as live.
 The workflow is defined in [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
 
-An installed service worker keeps serving its release until all tabs using
-it close. Do not force activation: it can remove modules the running page
-hasn't imported yet. For browsers without a working offline cache, Pages
+The [service worker](src/sw.ts) activates after the new build finishes
+precaching. New tabs use that build; existing editors are never reloaded.
+Keep retired hashed assets available for lazy imports by those tabs, even
+offline. A later activation removes them once their original tabs close.
+Only app routes should fall back to `index.html`; standalone documents
+such as `notices.html` must not enter React Router.
+
+For browsers without a working offline cache, Pages
 also retains two previous builds' hashed `assets/`. CI rebuilds the last
 two successful `master` deployments when available and copies only
 missing assets **after** the current precache manifest is generated. Old
