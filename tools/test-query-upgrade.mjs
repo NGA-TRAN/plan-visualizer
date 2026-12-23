@@ -27,7 +27,9 @@ const engineWasm = (path) => path.endsWith(".wasm") && !/\/zstd[-.]/.test(path);
 const optional = (path) =>
   panel.test(path) ||
   engineWasm(path) ||
-  /\/query-engine[/-]|plan_query_engine|plan_\w+_datafusion|\/worker\.js$|\.arrow$/i.test(path);
+  /\/query-engine[/-]|plan_query_engine|plan_\w+_datafusion|\/worker\.js$|\.arrow$/i.test(
+    path,
+  );
 const types = {
   ".html": "text/html",
   ".css": "text/css",
@@ -66,7 +68,7 @@ server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const url = `http://127.0.0.1:${server.address().port}${base}`;
 await using browser = await chromium.launch({
-  channel: "chrome",
+  channel: process.env.PLAYWRIGHT_CHANNEL ?? "chrome",
   args: [
     "--no-proxy-server",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
@@ -129,43 +131,29 @@ async function install(root, phase, verifyOpenTab) {
       () => navigator.serviceWorker.controller?.state === "activated",
     );
   } else {
-    // The deployed worker waits until the last client closes. No forced
-    // activation: both the shared scene and the SQL editor must survive.
-    const [incoming] = await Promise.all([
-      context.waitForEvent("serviceworker"),
-      page.evaluate(async () => {
-        await (await navigator.serviceWorker.ready).update();
-      }),
-    ]);
-    await page.waitForFunction(async () =>
-      Boolean((await navigator.serviceWorker.ready).waiting),
+    // The controller must change while the original editor is still open.
+    const previous = await page.evaluateHandle(
+      () => navigator.serviceWorker.controller,
     );
+    await page.evaluate(async () => {
+      await (await navigator.serviceWorker.ready).update();
+    });
+    await page.waitForFunction(
+      (old) =>
+        navigator.serviceWorker.controller !== old &&
+        navigator.serviceWorker.controller?.state === "activated",
+      previous,
+    );
+    await previous.dispose();
     await expect(page).toHaveURL(target);
     await verifyOpenTab();
-    // Observe activation of this particular worker. The previous worker
-    // also reports "activated" while a replacement is being installed.
-    await incoming.evaluate(() => {
-      self.addEventListener(
-        "activate",
-        () => {
-          self.didActivate = true;
-        },
-        { once: true },
-      );
-    });
-    await page.close();
-    await expect
-      .poll(() =>
-        incoming.evaluate(
-          () =>
-            self.didActivate && self.registration.active?.state === "activated",
-        ),
-      )
-      .toBe(true);
-    ({ page, input, query, canvas } = await newTab());
   }
   expect(precache).toContain(base + "index.html");
   await context.setOffline(true);
+  const original = page;
+  if (phase !== "baseline") {
+    ({ page, input, query, canvas } = await newTab());
+  }
   const reload =
     phase === "baseline" ? await page.reload() : await page.goto(target);
   expect(reload.fromServiceWorker()).toBe(true);
@@ -189,6 +177,7 @@ async function install(root, phase, verifyOpenTab) {
   ).toBe(entry);
   await expect(input).toBeVisible();
   await expect(query).toHaveCount(root === alpha ? 1 : 0);
+  if (original !== page) await original.close();
 }
 
 async function sharedDiagram(hash) {

@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 import { runtime } from './tools/query-archive'
 import { loadQueryAssets } from './tools/query-preview'
+import { notices } from './notices'
 
 // Base path for GitHub Pages (repository name)
 const base = process.env.GITHUB_PAGES === 'true' ? '/plan-visualizer/' : '/'
@@ -72,10 +73,12 @@ export default defineConfig((env) => {
     define: query.define,
     plugins: [
       react(),
+      notices(),
       query.plugin,
       VitePWA({
-        // Don't evict the running version's lazy chunks from under open tabs.
-        registerType: 'prompt',
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
         manifest: {
           name: 'Plan Visualizer',
@@ -101,14 +104,9 @@ export default defineConfig((env) => {
             },
           ],
         },
-        workbox: {
-          clientsClaim: true,
-          skipWaiting: false,
+        injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
           globIgnores: ['**/node_modules/**/*', '**/query-engine/**', '**/QueryPanel-*.js'],
-          // Opening attribution in a tab is a navigation, not an SPA route.
-          navigateFallbackDenylist: query.plugin ? [/\/(?:LICENSE|NOTICE)\.txt(?:\?|$)/] : [],
-          runtimeCaching: [],
         },
       }),
     ],

@@ -257,17 +257,6 @@ function rejectPreview() {
   }
 }
 
-// A direct visit to either attribution file must reach the server even
-// after rollback. Let the browser handle just these navigations before
-// Workbox's SPA fallback runs. No respondWith, caching or forced activation.
-const attributionNavigation = String.raw`self.addEventListener("fetch", event => {
-  if (event.request.mode === "navigate" &&
-      /\/(?:LICENSE|NOTICE)\.txt$/.test(new URL(event.request.url).pathname)) {
-    event.stopImmediatePropagation();
-  }
-});
-`;
-
 export async function buildRelease(site: string, release: Release) {
   rejectPreview();
   const { build } = await import("vite");
@@ -285,8 +274,6 @@ export async function buildRelease(site: string, release: Release) {
       ),
     },
   });
-  const sw = join(site, "sw.js");
-  writeFileSync(sw, attributionNavigation + readFileSync(sw, "utf8"));
   stageRelease(site, release);
 }
 

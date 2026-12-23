@@ -343,7 +343,8 @@ test("real Pages builds select the active digest, then disable the panel while r
   for (const site of [enabled, disabled]) {
     const sw = readFileSync(join(site, "sw.js"), "utf8");
     assert.doesNotMatch(sw, /query-engine\/|QueryPanel-|plan_query_engine/);
-    assert.match(sw, /LICENSE\|NOTICE/);
+    assert.match(sw, /"url":"notices\.html"/);
+    assert.doesNotMatch(sw, /stopImmediatePropagation/);
     assert(!readFileSync(join(site, "index.html"), "utf8").includes(panel));
   }
   const before = readFileSync(join(disabled, "sw.js"));

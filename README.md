@@ -34,4 +34,4 @@ Open the URL printed by Vite (normally `http://localhost:5173/`).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, sharing limits, and deployment. Merges to `master` deploy automatically to GitHub Pages after CI passes.
 
-[MIT license](LICENSE) · [Report an issue](https://github.com/NGA-TRAN/plan-visualizer/issues)
+[MIT license](LICENSE) · [Third-party notices](notices/README.md) · [Report an issue](https://github.com/NGA-TRAN/plan-visualizer/issues)

@@ -68,6 +68,7 @@ jobs:
             --json headSha --jq '.[].headSha')
           unset GH_TOKEN
           hosts=()
+          builds=()
           for sha in $releases; do
             git fetch --no-tags --depth=1 origin "$sha"
             previous="$RUNNER_TEMP/${#hosts[@]}-$sha"
@@ -82,11 +83,13 @@ jobs:
                 npm run build
               fi
             )
-            hosts+=("$previous/dist")
+            hosts+=("$previous")
+            builds+=("$previous/dist")
           done
           # Never copy a prior HTML entry, service worker or runtime directory.
-          node tools/query-release.ts retain "${hosts[@]}"
+          node tools/query-release.ts retain "${builds[@]}"
           node tools/query-release.ts verify
+          node tools/verify-host-notices.mjs dist "${hosts[@]}"
 
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/master'

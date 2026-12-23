@@ -67,7 +67,7 @@ export default function QueryPanel() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  License
+                  Engine license
                 </a>
                 {" · "}
                 <a
@@ -76,7 +76,7 @@ export default function QueryPanel() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Third-party notices
+                  Engine notices
                 </a>
               </span>
             )}

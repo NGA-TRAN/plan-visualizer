@@ -9,6 +9,6 @@
     "allowSyntheticDefaultImports": true,
     "strict": true
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "tests/**/*.ts", "tools/query-preview.ts", "tools/query-archive.ts"]
+  "include": ["vite.config.ts", "notices.ts", "playwright.config.ts", "tests/**/*.ts", "tools/query-preview.ts", "tools/query-archive.ts"]
 }
 

@@ -1,0 +1,23 @@
+{
+  "@bokuweb/zstd-wasm 0.0.27 (TypeScript glue)": ["zstd-wasm.txt"],
+  "Zstandard (BSD-3-Clause)": ["zstd.txt"],
+  "libdivsufsort-lite (Zstandard source reference)": ["divsufsort.txt"],
+  "fonteditor-core (Excalidraw WOFF2 module and bindings)": [
+    "fonteditor-core.txt"
+  ],
+  "woff2-wasm (adapted by fonteditor-core)": ["woff2-wasm.txt"],
+  "Google WOFF2 (Excalidraw WOFF2 module)": ["woff2.txt"],
+  "Brotli (Excalidraw WOFF2 module)": ["brotli.txt"],
+  "harfbuzzjs (Excalidraw font subsetting)": ["harfbuzzjs.txt"],
+  "HarfBuzz (font subsetting)": ["harfbuzz.txt"],
+  "subset-font (adapted Excalidraw bindings)": ["subset-font.txt"],
+  "esbuild (base64 helper for embedded font modules)": ["esbuild.txt"],
+  "Emscripten (WebAssembly support code)": ["emscripten.txt"],
+  "musl libc (Emscripten runtime references)": ["musl.txt"],
+  "LLVM libraries (Emscripten runtime references)": [
+    "libcxx.txt",
+    "libcxxabi.txt",
+    "compiler-rt.txt",
+    "compiler-rt-llvm.txt"
+  ]
+}

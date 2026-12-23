@@ -262,11 +262,14 @@ test("Bike share runs separately from Tiny shop without external data", async ({
   const preset = page.getByLabel("Sample query");
   await expect(dataset).toHaveValue("tiny-shop");
   if (alpha) {
-    // A direct HTTP request bypasses Workbox's navigation fallback.
+    // Keep the host notices distinct from the optional engine's notices.
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await expect(
+      page.getByRole("link", { name: "Third-party notices", exact: true }),
+    ).toHaveAttribute("href", /\/notices\.html$/);
     for (const [label, text] of [
-      ["License", "Version 2.0, January 2004"],
-      ["Third-party notices", "Third-party notices — Query Engine"],
+      ["Engine license", "Version 2.0, January 2004"],
+      ["Engine notices", "Third-party notices — Query Engine"],
     ]) {
       const link = page.getByRole("link", { name: label, exact: true });
       await expect(link).toBeVisible();
@@ -278,7 +281,7 @@ test("Bike share runs separately from Tiny shop without external data", async ({
         "text/plain",
       );
       await expect(documentPage.locator("body")).toContainText(text);
-      if (label === "Third-party notices") {
+      if (label === "Engine notices") {
         await expect(documentPage.locator("body")).toContainText(
           "Contributors: Nga Tran and Ben Bellick.",
         );

@@ -33,5 +33,8 @@ in **Catalog**, then compare **Explain** with **Input layout** set to
 **Original batches**. Keep the SQL and optimizer options the same.
 Look at the arrows leaving the scans and where repartitioning appears.
 
+**Engine license** and **Engine notices** cover the SQL engine. The sidebar’s
+**Third-party notices** cover Plan Visualizer itself.
+
 Plans and aggregate metrics are not recordings of execution. This release
 does not include Simulator playback.

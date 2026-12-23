@@ -79,9 +79,9 @@ with a UTF-8 BOM) go to `dist/query-engine/<full-archive-sha256>/`.
 2. After lint and type checks, `GITHUB_PAGES=true node tools/query-release.ts build`
    is the separate candidate build command. It compiles the host for Pages
    with only the active digest selected and adds all approved runtimes **after**
-   Workbox. The release worker lets notice and license navigations reach the
-   server before the SPA fallback, even on rollback. No engine files are
-   precached. Private preview flags are rejected before downloading.
+   Workbox. The host worker precaches `notices.html` but leaves the engine's
+   license and notices to the server, including on rollback. No engine files
+   are precached. Private preview flags are rejected before downloading.
 3. Run `GITHUB_PAGES=true node tools/query-release.ts test` before retention.
    It checks the clean panel against the active digest and compares every
    staged runtime and notice with the approved archives before running
@@ -100,6 +100,8 @@ with a UTF-8 BOM) go to `dist/query-engine/<full-archive-sha256>/`.
 
    ```sh
    GITHUB_PAGES=true node tools/query-release.ts retain "$newest/dist" "$older/dist"
+   GITHUB_PAGES=true node tools/query-release.ts verify
+   node tools/verify-host-notices.mjs dist "$newest" "$older"
    ```
 
    Supply one directory per previous deployment slot in order, including
@@ -115,10 +117,12 @@ with a UTF-8 BOM) go to `dist/query-engine/<full-archive-sha256>/`.
    It independently retrieves and rechecks the approved set, compares every
    runtime file and both notices, requires a panel referencing each approved
    digest, rejects unknown digest references and checks `sw.js`.
+   The host notices check takes the previous checkout roots, not their
+   build directories, to verify the lockfiles alongside the combined assets.
    Inspect the entire site separately for unintended content and
    confirm the pinned host and actual engine in browser tests before release.
-   Exercise lazy loading from old tabs, license links, missing assets, update
-   waiting/activation, cold Visualizer network isolation and offline reopening.
+   Exercise lazy loading from old tabs, license links, missing assets, activation
+   with open editors, cold Visualizer network isolation and offline reopening.
    Static checks cannot substitute for those tests.
 
 For rollback, restore the reviewed host revision with its previous active pin
