@@ -14,8 +14,9 @@ export default defineConfig({
     react(),
     notices(),
     VitePWA({
-      // Don't evict the running version's lazy chunks from under open tabs.
-      registerType: 'prompt',
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       manifest: {
         name: 'Plan Visualizer',
@@ -41,11 +42,8 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        clientsClaim: true,
-        skipWaiting: false,
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
-        runtimeCaching: [],
       },
     }),
   ],

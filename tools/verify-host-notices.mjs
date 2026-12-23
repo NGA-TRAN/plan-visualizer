@@ -56,7 +56,7 @@ for (const dir of [".", ...previous]) {
 
 const html = readFileSync(join(site, "notices.html"), "utf8");
 assert.match(html, /Copyright \(c\) 2025 Plan Visualizer/);
-assert.match(readFileSync(join(site, "sw.js"), "utf8"), /url:"notices\.html"/);
+assert.match(readFileSync(join(site, "sw.js"), "utf8"), /"url":"notices\.html"/);
 function check(bytes, name) {
   const credit = assets.get(sha(bytes));
   assert(credit, `Review new third-party asset in ${name}`);
