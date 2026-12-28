@@ -28,8 +28,9 @@ import {
 } from "../utils/planView";
 import { readRefreshDraft, RefreshNotice } from "./RefreshNotice";
 
-export function PlanVisualizerPage() {
-  const { hash } = useLocation();
+export function PlanVisualizerPage({ sharedHash }: { sharedHash?: string }) {
+  const { hash: routeHash } = useLocation();
+  const hash = sharedHash ?? routeHash;
   const sharedLoadId = useRef(0);
   const [isLoadingSharedPlan, setIsLoadingSharedPlan] = useState(false);
   const [shareLinkError, setShareLinkError] = useState<string | null>(null);

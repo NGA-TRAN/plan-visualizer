@@ -1,4 +1,6 @@
 import { useLayoutEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { isQueryRoute } from "@/features/navigation/queryRoute";
 import type { PlanViewSettings } from "../utils/planView";
 
 const storageKey = `plan-visualizer:refresh:${import.meta.env.BASE_URL}`;
@@ -36,11 +38,15 @@ export function isAssetFailure(error: unknown) {
 // A missing route chunk has no editor yet. For all later imports, preserve
 // the latest input (not the input at the time of the failure).
 export function RefreshNotice({ draft }: { draft?: Draft }) {
-  const hasEditor = draft !== undefined;
-  const [visible, setVisible] = useState(!hasEditor);
+  // Both editors stay mounted. The optional panel handles its own import
+  // failures; don't ask the user to reload a working Visualizer on return.
+  const route = useLocation();
+  const listen =
+    draft !== undefined && !(__LOCAL_QUERY_ENGINE__ && isQueryRoute(route));
+  const [visible, setVisible] = useState(!draft);
   const [blocked, setBlocked] = useState(false);
   useLayoutEffect(() => {
-    if (!hasEditor) return;
+    if (!listen) return;
     try {
       sessionStorage.removeItem(storageKey);
     } catch {
@@ -55,7 +61,7 @@ export function RefreshNotice({ draft }: { draft?: Draft }) {
     }
     window.addEventListener("vite:preloadError", onFailure);
     return () => window.removeEventListener("vite:preloadError", onFailure);
-  }, [hasEditor]);
+  }, [listen]);
 
   if (!visible) return null;
   function refresh() {

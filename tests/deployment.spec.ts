@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { alpha } from "./query-mode";
 
 const plan = "FilterExec: id@0 > 10\n  DataSourceExec: partitions=4";
 
@@ -188,6 +189,83 @@ test("an open tab keeps its first lazy visualization across upgrade and rollback
       ).toHaveAttribute("src", entry);
       await reopened.close();
     }
+  } finally {
+    site.close();
+  }
+});
+
+test("a direct Query Engine visit gets the new build before the old worker updates", async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  test.skip(!alpha, "Requires the optional Query Engine");
+  const site = await deployment(baseURL!);
+  try {
+    await page.goto(site.url);
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.state === "activated",
+    );
+    await page.locator("#plan-input").fill(plan);
+    site.publish("assets/next/");
+    const fresh = await context.newPage();
+    await fresh.goto(site.url + "?tool=query");
+    await expect(fresh.locator("script[type=module]").first()).toHaveAttribute(
+      "src",
+      /assets\/next\/index-/,
+    );
+    await expect(fresh.getByLabel("SQL draft")).toBeVisible();
+    await expect(page.locator("#plan-input")).toHaveValue(plan);
+  } finally {
+    site.close();
+  }
+});
+
+test("a direct offline query visit can still return to the cached Visualizer", async ({
+  context,
+  page,
+}) => {
+  test.skip(!alpha, "Requires the optional Query Engine");
+  await page.goto("./");
+  await page.waitForFunction(
+    () => navigator.serviceWorker.controller?.state === "activated",
+  );
+  await context.setOffline(true);
+  await page.goto("./?tool=query");
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.getByRole("link", { name: "Plan Visualizer" }).click();
+  await expect(page.locator("#plan-input")).toBeVisible();
+});
+
+test("an expired query panel offers the latest build without losing the current editor", async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(!alpha, "Requires the optional Query Engine");
+  const site = await deployment(baseURL!);
+  try {
+    await page.goto(site.url);
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.state === "activated",
+    );
+    await page.locator("#plan-input").fill(plan);
+    const start = await page.evaluate(() => performance.timeOrigin);
+    site.publish("assets/next/");
+    await page.getByRole("link", { name: /Query Engine/ }).click();
+    const open = page.getByRole("link", { name: "Open latest in new tab" });
+    await expect(open).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    const popup = page.waitForEvent("popup");
+    await open.click();
+    const latest = await popup;
+    await expect(latest.getByLabel("SQL draft")).toBeVisible();
+    await latest.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(
+      latest.getByRole("table", { name: "Query results" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Plan Visualizer" }).click();
+    await expect(page.locator("#plan-input")).toHaveValue(plan);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(start);
   } finally {
     site.close();
   }

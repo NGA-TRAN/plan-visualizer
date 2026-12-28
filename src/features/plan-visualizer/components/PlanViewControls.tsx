@@ -9,6 +9,7 @@ interface PlanViewControlsProps {
   settings: PlanViewSettings;
   onChange: (settings: PlanViewSettings) => void;
   isSample: boolean;
+  groupPrefix?: string;
   onHeightChange?: (height: number) => void;
 }
 
@@ -22,8 +23,10 @@ export function PlanViewControls({
   settings,
   onChange,
   isSample,
+  groupPrefix = "",
   onHeightChange,
 }: PlanViewControlsProps) {
+  const displayLabel = `${groupPrefix}display-label`;
   const controlsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!controlsRef.current || !onHeightChange) return;
@@ -132,7 +135,7 @@ export function PlanViewControls({
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <div className="flex w-full items-center gap-2 sm:w-auto">
           <span
-            id="display-label"
+            id={displayLabel}
             className="text-xs font-medium text-gray-600 dark:text-gray-300"
           >
             Display
@@ -140,7 +143,7 @@ export function PlanViewControls({
           <div
             className="hidden sm:flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-600"
             role="radiogroup"
-            aria-labelledby="display-label"
+            aria-labelledby={displayLabel}
           >
             {DISPLAY_OPTIONS.map((display) => (
               <label
@@ -154,7 +157,7 @@ export function PlanViewControls({
               >
                 <input
                   type="radio"
-                  name="plan-display"
+                  name={`${groupPrefix}plan-display`}
                   value={display.id}
                   checked={settings.display === display.id}
                   onChange={() => change({ display: display.id })}
