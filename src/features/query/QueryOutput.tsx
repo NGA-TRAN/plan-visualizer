@@ -26,6 +26,17 @@ function planTitle(run: QueryRun) {
     : "Physical plan";
 }
 
+function RunLayout({ run }: { run: QueryRun }) {
+  const { rangeLayout } = run.request.settings;
+  if (rangeLayout === undefined) return null;
+  return (
+    <span className="inline-block rounded-md bg-gray-100 px-2 py-1 text-xs font-normal text-gray-700 dark:bg-gray-700 dark:text-gray-200">
+      Input layout:{" "}
+      {rangeLayout ? "4 sorted station ranges" : "Original batches"}
+    </span>
+  );
+}
+
 type OutputProps = {
   completed: CompletedQuery;
   previous: boolean;
@@ -53,13 +64,16 @@ export function QueryOutput({
     <section className="space-y-3 border-t border-gray-200 pt-3 dark:border-gray-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="status">
-          <h3 className="font-semibold">
-            {previous && (
-              <span className="text-amber-700 dark:text-amber-300">
-                Previous ·{" "}
-              </span>
-            )}
-            {heading}
+          <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+            <span>
+              {previous && (
+                <span className="text-amber-700 dark:text-amber-300">
+                  Previous ·{" "}
+                </span>
+              )}
+              {heading}
+            </span>
+            <RunLayout run={run} />
           </h3>
           <p className="text-xs text-gray-600 dark:text-gray-300">
             {result && (
@@ -127,12 +141,6 @@ export function QueryOutput({
         </p>
         {settings.rangeLayout !== undefined && (
           <div className="mb-2 [overflow-wrap:anywhere]">
-            <p>
-              Input layout:{" "}
-              {settings.rangeLayout
-                ? "4 sorted station ranges"
-                : "Original batches"}
-            </p>
             {Object.entries(settings.optimizer ?? {}).map(([name, value]) => (
               <div key={name}>
                 <code>
@@ -176,9 +184,12 @@ export function QueryPlan({
 
   return (
     <div className="min-w-0 space-y-3">
-      <h3 className="font-medium">
-        {previous && "Previous · "}
-        {planTitle(run)}
+      <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+        <span>
+          {previous && "Previous · "}
+          {planTitle(run)}
+        </span>
+        <RunLayout run={run} />
       </h3>
       {measured && plan && (
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">

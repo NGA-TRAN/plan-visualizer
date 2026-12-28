@@ -33,8 +33,14 @@ Below **Dataset**, use **Input layout** to switch between **Original batches**
 and **4 sorted station ranges**. Both use the same rows. Switching layouts
 leaves your SQL, target partitions and optimizer settings unchanged.
 
-The two **Peak hour counts** samples select four sorted station ranges,
-four target partitions and five optimizer options. In **Catalog**, compare
+Selecting a Bike share sample loads its recommended settings. The two
+**Peak hour counts** samples select four sorted station ranges, four target
+partitions and five optimizer overrides. The other samples select original
+batches, two target partitions and DataFusion's optimizer defaults.
+**Restore sample settings** resets those three choices without changing
+batch size or preview rows. It appears only for a sample with modified settings.
+
+Try a **Peak hour counts** sample. In **Catalog**, compare
 `rides.station_id` and `stations.id` under **Partition details**. They share
 range boundaries. Within each `rides` partition, rows are sorted by station
 and then by `start_hour`. This does not guarantee SQL result order.
@@ -43,6 +49,9 @@ Compare **Explain** with **Input layout** set to **Original batches**.
 Keep the SQL and optimizer options the same. **Target partitions** affects
 planning, not the supplied partitions shown in the catalog.
 Look at the arrows leaving the scans and where repartitioning appears.
+**Run**, **Explain** and **Explain Analyze** use the selected layout. The
+label beside the result or diagram shows the layout used for that request,
+even when you change the selection and the output is marked **Previous**.
 
 **Engine license** and **Engine notices** cover the SQL engine. The sidebar’s
 **Third-party notices** cover Plan Visualizer itself.

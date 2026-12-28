@@ -426,17 +426,98 @@ test("Bike share exposes both layouts above the draft and lets users override a 
   await original.check();
   await expect(draft).toHaveValue(sampleSql);
   await expect(sample).toHaveValue("hourly-peak");
+  const restore = page.getByRole("button", { name: "Restore sample settings" });
+  await expect(restore).toBeVisible();
   await expect(page.getByLabel("Target partitions")).toHaveValue("4");
   await expect(
     page.getByText(/DataFusion optimizer.*5 overrides/),
   ).toBeVisible();
 
   await draft.fill("SELECT * FROM rides");
+  await expect(restore).toHaveCount(0);
   await original.press("ArrowRight");
   await expect(ranges).toBeChecked();
   await expect(draft).toHaveValue("SELECT * FROM rides");
   await dataset.selectOption("tiny-shop");
   await expect(layout).toHaveCount(0);
+});
+
+test("Bike share sample settings depend on the selected sample, not the previous draft", async ({
+  page,
+}) => {
+  await page.goto("./?tool=query");
+  await page.getByLabel("Dataset").selectOption("bike-share");
+  const sample = page.getByLabel("Sample query");
+  const original = page.getByRole("radio", { name: "Original batches" });
+  const ranges = page.getByRole("radio", { name: "4 sorted station ranges" });
+  const target = page.getByLabel("Target partitions");
+  const restore = page.getByRole("button", { name: "Restore sample settings" });
+  const threshold = page.getByLabel("subset_repartition_threshold");
+  const draft = page.getByLabel("SQL draft");
+  await page.getByText(/DataFusion optimizer/).click();
+  await page.getByLabel("Batch size").fill("256");
+  await page.getByLabel("Preview rows").fill("12");
+  await expect(restore).toHaveCount(0);
+  await ranges.check();
+  await target.fill("8");
+  await threshold.fill("7");
+  await sample.selectOption("station-activity");
+  await expect(original).toBeChecked();
+  await expect(target).toHaveValue("2");
+  await expect(threshold).toHaveValue("");
+  await expect(restore).toHaveCount(0);
+
+  await target.fill("6");
+  await restore.click();
+  await expect(target).toHaveValue("2");
+  await sample.selectOption("hourly-peak-join");
+  const sampleSql = await draft.inputValue();
+  await threshold.fill("3");
+  await expect(restore).toBeVisible();
+  await original.check();
+  await target.fill("3");
+  await restore.click();
+  await expect(restore).toHaveCount(0);
+  await expect(ranges).toBeChecked();
+  await expect(target).toHaveValue("4");
+  await expect(threshold).toHaveValue("0");
+  await expect(page.getByLabel("Batch size")).toHaveValue("256");
+  await expect(page.getByLabel("Preview rows")).toHaveValue("12");
+  await expect(draft).toHaveValue(sampleSql);
+  await draft.fill("SELECT COUNT(*) FROM rides");
+  await sample.selectOption("long-mornings");
+  await expect(original).toBeChecked();
+  await expect(target).toHaveValue("2");
+  await expect(page.getByText(/DataFusion optimizer.*defaults/)).toBeVisible();
+});
+
+test("results and diagrams retain the submitted layout until the next run", async ({
+  page,
+}) => {
+  await page.goto("./?tool=query");
+  await page.getByLabel("Dataset").selectOption("bike-share");
+  await page.getByLabel("Sample query").selectOption("hourly-peak");
+  const original = "Input layout: Original batches";
+  const ranges = "Input layout: 4 sorted station ranges";
+  const output = page.getByRole("status").filter({ hasText: "Input layout:" });
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(output).toContainText(ranges);
+  await page.getByRole("radio", { name: "Original batches" }).check();
+  await expect(output).toContainText("Previous");
+  await expect(output).toContainText(ranges);
+  await page.getByRole("button", { name: "Explain", exact: true }).click();
+  await expect(output).toContainText(original);
+  await page.getByRole("button", { name: "Restore sample settings" }).click();
+  await expect(output).toContainText("Previous");
+  await expect(output).toContainText(original);
+  await page.getByRole("button", { name: "Visualize plan" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Previous.*Physical plan/ }),
+  ).toContainText(original);
+  await page.getByRole("button", { name: "Back to query" }).click();
+  await page.getByRole("button", { name: "Explain Analyze" }).click();
+  await expect(output).toContainText(ranges);
+  await expect(output).not.toContainText("Previous");
 });
 
 test("catalog shows input partitions and per-partition order independent of target partitions", async ({
