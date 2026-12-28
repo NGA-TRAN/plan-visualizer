@@ -78,24 +78,17 @@ test.describe("startup budget", () => {
   test("loads the input UI without loading the editor", async ({ page }) => {
     await page.goto("./", { waitUntil: "networkidle" });
     await expect(page.getByRole("combobox")).toHaveCount(5);
-    await expect(
-      page.getByRole("combobox", { name: "Single-node plans", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("combobox", { name: "Custom plans", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("combobox", {
-        name: "Distributed plans (beta)",
-        exact: true,
-      }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("combobox", {
-        name: "Encoded plans (alpha)",
-        exact: true,
-      }),
-    ).toBeVisible();
+    for (const name of [
+      "Single-node plans",
+      "Custom plans",
+      "Distributed plans",
+      "Plans with metrics",
+      "Encoded plans (beta)",
+    ]) {
+      await expect(
+        page.getByRole("combobox", { name, exact: true }),
+      ).toBeVisible();
+    }
     await expect(page.locator('select[id^="sample-"] option')).toHaveCount(29);
     await expect(
       page.getByText("No Plan Visualized", { exact: true }),

@@ -326,9 +326,9 @@ export function PlanVisualizerPage({ sharedHash }: { sharedHash?: string }) {
           input area.
         </p>
         <p>
-          Explore single-node plans, custom operators, and distributed execution
-          plans (beta), plus plans with metrics (beta) and encoded plans
-          (alpha).
+          Explore single-node plans, custom operators, distributed execution
+          plans, plans with metrics, and encoded plans{" "}
+          <span className="text-amber-700 dark:text-amber-400">(beta)</span>.
         </p>
       </div>
     </div>
