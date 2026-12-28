@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 
+export const dataFusionVersion = "56.0.0";
+
 export type Approval = {
   version: string;
   url: string;
@@ -147,7 +149,7 @@ function readPackage(input: Buffer, expected: string, pin?: Approval) {
     assert.equal(manifest.distribution, undefined);
   }
   assert.equal(manifest.apiVersion, 1);
-  assert.equal(manifest.datafusion, "56.0.0");
+  assert.equal(manifest.datafusion, dataFusionVersion);
   assert.deepEqual(manifest.datasets, [
     { id: "tiny-shop", version: "1" },
     { id: "bike-share", version: "1" },

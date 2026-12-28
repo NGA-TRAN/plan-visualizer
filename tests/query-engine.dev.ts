@@ -38,7 +38,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto("./?tool=query");
     const link = page.getByRole("link", { name: title, exact: true });
-    const heading = page.getByRole("heading", { name: title, exact: true });
+    const heading = page.getByRole("heading", {
+      level: 1,
+      name: `DataFusion ${title}`,
+      exact: true,
+    });
     await expect(heading).toBeVisible();
 
     // Resolve Tailwind's red token in the browser's computed color format.
@@ -54,8 +58,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       colorScheme === "light" ? 700 : 300,
     );
 
-    async function expectLabel(label: Locator) {
-      await expect(label).toHaveText(title);
+    async function expectLabel(label: Locator, text = title) {
+      await expect(label).toHaveText(text);
       await expect(label).not.toHaveCSS("color", red);
       const suffix = label.getByText("(Alpha)", { exact: true });
       await expect(suffix).toBeInViewport();
@@ -63,13 +67,74 @@ for (const colorScheme of ["light", "dark"] as const) {
     }
 
     await expectLabel(link);
-    await expectLabel(heading);
+    await expectLabel(heading, `DataFusion ${title}`);
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(link).toHaveAccessibleName(title);
     await link.hover();
     await expectLabel(link.getByRole("tooltip"));
   });
 }
+
+test("the shared header follows the active tool, not the contents of the editor", async ({
+  page,
+}) => {
+  const header = page.getByRole("banner");
+  const issue = header.getByRole("link", { name: "Bugs & features" });
+  async function checkHeader(tool: string, pkg: string) {
+    const name = tool === "Query Engine" ? title : tool;
+    await expect(header.getByRole("heading", { level: 1 })).toHaveText(
+      `DataFusion ${name}`,
+    );
+    await expect(
+      header.getByRole("link", { name: pkg, exact: true }),
+    ).toHaveAttribute("href", `https://www.npmjs.com/package/${pkg}`);
+    await expect(header.getByRole("link")).toHaveCount(2);
+    const url = new URL((await issue.getAttribute("href"))!);
+    expect(url.origin + url.pathname).toBe(
+      "https://github.com/NGA-TRAN/plan-visualizer/issues/new",
+    );
+    expect([...url.searchParams]).toEqual([["title", `[${tool}] `]]);
+  }
+
+  await page.goto("./");
+  await checkHeader("Plan Visualizer", "plan-viz");
+  await page.locator("#plan-input").fill("unsaved plan");
+  await page.getByRole("link", { name: title }).click();
+  await expect(
+    page.getByText("Apache DataFusion 56 · Runs locally in your browser"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true }),
+  ).toHaveCount(0);
+  await checkHeader("Query Engine", "plan-query-engine");
+  await page.getByLabel("SQL draft").fill("SELECT 42 AS answer");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await page.getByRole("button", { name: "Visualize plan" }).click();
+  await expect(
+    page.getByRole("button", { name: "Back to query" }),
+  ).toBeVisible();
+  await checkHeader("Query Engine", "plan-query-engine");
+  await page
+    .getByRole("link", { name: "Plan Visualizer", exact: true })
+    .click();
+  await checkHeader("Plan Visualizer", "plan-viz");
+  await expect(page.locator("#plan-input")).toHaveValue("unsaved plan");
+  await page.getByRole("link", { name: title }).click();
+  for (const width of [1024, 768, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(() =>
+        header.evaluate((el) =>
+          [...el.querySelectorAll("h1, a")].every(
+            (item) =>
+              item.getBoundingClientRect().height <=
+              parseFloat(getComputedStyle(item).lineHeight) + 1,
+          ),
+        ),
+      )
+      .toBe(true);
+  }
+});
 
 test("a real query and diagram retain both drafts and the shared scene", async ({
   page,
@@ -745,6 +810,17 @@ test("mobile dark mode restores the scrolled editor", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Toggle menu" }).click();
   await page.getByRole("link", { name: title }).click();
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("heading")).toHaveText(`DataFusion ${title}`);
+  await expect(
+    header.getByRole("link", { name: "plan-query-engine" }),
+  ).toBeInViewport();
+  await expect(
+    header.getByRole("link", { name: "Bugs & features" }),
+  ).toBeInViewport();
+  expect(
+    await header.evaluate((el) => el.scrollHeight <= el.clientHeight),
+  ).toBe(true);
   await page.getByRole("button", { name: "Run", exact: true }).click();
   const editor = page.getByRole("region", { name: "Query editor" });
   const show = page.getByRole("button", { name: "Visualize plan" });

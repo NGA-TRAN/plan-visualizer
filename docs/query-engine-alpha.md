@@ -5,6 +5,10 @@ the default. SQL runs in your browser against the selected teaching dataset.
 The first run downloads the engine, so start online. Save your SQL before
 refreshing the page.
 
+The top bar follows the active tool. **Powered by** links to its npm package.
+**Bugs & features** opens the shared Plan Visualizer issue tracker with the
+tool name in the title. It does not include your SQL or plan.
+
 If loading fails, **Retry** tries again without reloading the editor.
 If Plan Visualizer has updated since you opened the tab, use **Open latest
 in new tab** instead. Your existing drafts and diagram edits stay in the

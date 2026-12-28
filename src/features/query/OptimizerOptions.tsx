@@ -45,7 +45,7 @@ export function OptimizerOptions({ values, onChange }: Props) {
       <div className="mt-3 space-y-2">
         <p>
           Names below follow <code>datafusion.optimizer.</code> Blank values use
-          the 56.0.0 defaults shown.
+          the {__QUERY_DATAFUSION_VERSION__} defaults shown.
         </p>
         {thresholds.map(([key, label, fallback]) => (
           <label

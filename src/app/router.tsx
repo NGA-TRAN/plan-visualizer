@@ -4,6 +4,7 @@
 import { Component, lazy, Suspense, useState } from "react";
 import { createBrowserRouter, Outlet, useLocation } from "react-router-dom";
 import queryPanelUrl from "virtual:query-panel-url";
+import { QueryEngineLabel } from "@/features/navigation/components/QueryEngineLabel";
 import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
 import { isQueryRoute } from "@/features/navigation/queryRoute";
 import { LoadingSpinner } from "@/shared/components";
@@ -87,6 +88,56 @@ function LocalWorkspace() {
   );
 }
 
+function AppHeader() {
+  const location = useLocation();
+  const query = __LOCAL_QUERY_ENGINE__ && isQueryRoute(location);
+  const tool = query ? "Query Engine" : "Plan Visualizer";
+  const packageName = query ? "plan-query-engine" : "plan-viz";
+  const issueTitle = encodeURIComponent(`[${tool}] `);
+  const linkStyle =
+    "text-primary-600 underline hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300";
+
+  return (
+    <header className="sticky top-0 z-30 grid h-16 grid-cols-[1fr_auto] items-center border-b border-gray-200 bg-white px-2 md:flex md:gap-3 md:px-4 dark:border-gray-800 dark:bg-gray-900">
+      <div className="flex items-center gap-1 md:gap-2">
+        <MobileMenuButton />
+        <h1
+          className={cn(
+            "text-[clamp(0.8rem,4.1vw,1.25rem)] font-semibold text-gray-900 dark:text-gray-100",
+            query ? "xl:text-3xl" : "lg:text-3xl",
+          )}
+        >
+          DataFusion {query ? <QueryEngineLabel /> : "Plan Visualizer"}
+        </h1>
+      </div>
+      <div className="col-span-2 row-start-2 flex items-center justify-center gap-2 text-xs text-gray-600 md:ml-auto md:gap-3 lg:text-sm dark:text-gray-400">
+        <span>
+          Powered by{" "}
+          <a
+            href={`https://www.npmjs.com/package/${packageName}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={linkStyle}
+          >
+            {packageName}
+          </a>
+        </span>
+        <span aria-hidden="true">•</span>
+        <a
+          href={`https://github.com/NGA-TRAN/plan-visualizer/issues/new?title=${issueTitle}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Report a bug or request a feature"
+          className={linkStyle}
+        >
+          Bugs &amp; features
+        </a>
+      </div>
+      <ThemeToggle />
+    </header>
+  );
+}
+
 // Layout component with Sidebar
 function RootLayout() {
   const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed);
@@ -99,48 +150,11 @@ function RootLayout() {
       {/* Main content area */}
       <div
         className={cn(
-          "transition-all duration-300",
+          "lg:transition-[margin-left] lg:duration-300",
           sidebarCollapsed ? "lg:ml-16" : "lg:ml-64",
         )}
       >
-        {/* Top header */}
-        <header className="sticky top-0 z-30 flex items-center justify-between h-16 px-4 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
-          {/* Left: App Name */}
-          <div className="flex items-center gap-2">
-            <MobileMenuButton />
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold text-gray-900 dark:text-gray-100">
-              DataFusion Plan Visualizer
-            </h1>
-          </div>
-
-          {/* Right: Theme Toggle and Info Links */}
-          <div className="flex items-center gap-3">
-            <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-3 text-xs sm:text-sm text-gray-600 dark:text-gray-400">
-              <span>
-                Powered by{" "}
-                <a
-                  href="https://www.npmjs.com/package/plan-viz"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 underline"
-                >
-                  plan-viz
-                </a>
-              </span>
-              <span className="hidden sm:inline">•</span>
-              <a
-                href="https://github.com/NGA-TRAN/plan-visualizer/issues/new"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Report a bug or request a feature"
-                className="text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 underline whitespace-nowrap"
-              >
-                Bugs & features
-              </a>
-            </div>
-            <ThemeToggle />
-          </div>
-        </header>
+        <AppHeader />
 
         {/* Page content */}
         <main className="p-6">

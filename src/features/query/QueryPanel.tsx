@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, Database, Play, RotateCcw, Square } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { QueryEngineLabel } from "@/features/navigation/components/QueryEngineLabel";
 import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
 import { QUERY_ROUTE } from "@/features/navigation/queryRoute";
 import { Button, Card } from "@/shared/components";
@@ -44,46 +43,44 @@ export default function QueryPanel() {
 
   return (
     <section className="min-w-0 space-y-3 text-gray-900 dark:text-gray-100">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold">
-          <QueryEngineLabel />
-        </h2>
-        {planView ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            leftIcon={<ArrowLeft aria-hidden size={16} />}
-            onClick={backToQuery}
-          >
-            Back to query
-          </Button>
-        ) : (
-          <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
-            <span>DataFusion · Runs locally in your browser</span>
-            {import.meta.env.PROD && (
-              <span className="whitespace-nowrap">
-                <a
-                  className="underline"
-                  href={`${__QUERY_ENGINE_BASE__}LICENSE.txt`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Engine license
-                </a>
-                {" · "}
-                <a
-                  className="underline"
-                  href={`${__QUERY_ENGINE_BASE__}NOTICE.txt`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Engine notices
-                </a>
-              </span>
-            )}
-          </p>
-        )}
-      </div>
+      {planView ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          leftIcon={<ArrowLeft aria-hidden size={16} />}
+          onClick={backToQuery}
+        >
+          Back to query
+        </Button>
+      ) : (
+        <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
+          <span>
+            Apache DataFusion {__QUERY_DATAFUSION_VERSION__.split(".")[0]} ·
+            Runs locally in your browser
+          </span>
+          {import.meta.env.PROD && (
+            <span className="whitespace-nowrap">
+              <a
+                className="underline"
+                href={`${__QUERY_ENGINE_BASE__}LICENSE.txt`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Engine license
+              </a>
+              {" · "}
+              <a
+                className="underline"
+                href={`${__QUERY_ENGINE_BASE__}NOTICE.txt`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Engine notices
+              </a>
+            </span>
+          )}
+        </p>
+      )}
       {session ? (
         <Workspace
           session={session}

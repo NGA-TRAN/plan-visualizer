@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
-import { runtime } from './tools/query-archive'
+import { dataFusionVersion, runtime } from './tools/query-archive'
 import { loadQueryAssets } from './tools/query-preview'
 import { notices } from './notices'
 
@@ -89,6 +89,7 @@ function queryConfig(env: ConfigEnv) {
     define: {
       __LOCAL_QUERY_ENGINE__: queryEnabled(env) || !!preview,
       __QUERY_ENGINE_BASE__: JSON.stringify(base + (preview?.path ?? 'query-engine/')),
+      __QUERY_DATAFUSION_VERSION__: JSON.stringify(dataFusionVersion),
     },
     plugin: queryEnabled(env) ? localEngine() : plugin,
   }
