@@ -1,15 +1,11 @@
-import { ChevronRight, Link2, Plus, Table2 } from "lucide-react";
+import { ChevronRight, Link2, Table2 } from "lucide-react";
 import type { DatasetManifest } from "./engine";
 import { QueryTable } from "./QueryTable";
 
 type Props = {
   manifest: DatasetManifest;
   rangeLayout: boolean;
-  insert: (name: string) => void;
 };
-
-const insertStyle =
-  "rounded px-1.5 py-1 text-primary-700 hover:bg-primary-100 dark:text-primary-300 dark:hover:bg-gray-700";
 
 const number = new Intl.NumberFormat("en-US");
 
@@ -111,7 +107,7 @@ function TableLayout({ table }: { table: DatasetManifest["tables"][number] }) {
   );
 }
 
-export function QueryCatalog({ manifest, insert, rangeLayout }: Props) {
+export function QueryCatalog({ manifest, rangeLayout }: Props) {
   const tables =
     rangeLayout && manifest.rangeTables
       ? manifest.rangeTables
@@ -122,13 +118,9 @@ export function QueryCatalog({ manifest, insert, rangeLayout }: Props) {
       aria-label="Schema"
       className="min-w-0 border-b border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-900/50 @2xl:max-h-[max(16rem,calc(100dvh-16rem))] @2xl:overflow-auto @2xl:border-r @2xl:border-b-0"
     >
-      <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">
-        Insert a table or column at the cursor.
-      </p>
-      {tables.map((table, index) => (
+      {tables.map((table) => (
         <details
           key={table.name}
-          open={index === 0}
           className="group border-b border-gray-200 dark:border-gray-700"
         >
           <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 py-2 font-medium">
@@ -149,25 +141,16 @@ export function QueryCatalog({ manifest, insert, rangeLayout }: Props) {
             </span>
           </summary>
           <div className="space-y-2 pb-3 text-xs">
-            <button
-              className={`${insertStyle} inline-flex items-center gap-1 font-medium`}
-              onClick={() => insert(table.name)}
-            >
-              <Plus aria-hidden size={14} /> Insert {table.name}
-            </button>
             <ul>
               {table.fields.map((field) => (
-                <li key={field.name}>
-                  <button
-                    className={`${insertStyle} flex w-full flex-wrap items-center justify-between gap-x-2 text-left`}
-                    onClick={() => insert(field.name)}
-                    aria-label={`Insert ${table.name}.${field.name}`}
-                  >
-                    <code className="text-sm">{field.name}</code>
-                    <span className="text-gray-600 dark:text-gray-300">
-                      {field.type} · {field.nullable ? "nullable" : "not null"}
-                    </span>
-                  </button>
+                <li
+                  key={field.name}
+                  className="flex flex-wrap items-center justify-between gap-x-2 px-1.5 py-1"
+                >
+                  <code className="text-sm">{field.name}</code>
+                  <span className="text-gray-600 dark:text-gray-300">
+                    {field.type} · {field.nullable ? "nullable" : "not null"}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -186,17 +169,28 @@ export function QueryCatalog({ manifest, insert, rangeLayout }: Props) {
           </div>
         </details>
       ))}
-      {manifest.relationships.map(({ from, to }) => (
-        <div
-          key={`${from.table}.${from.column}:${to.table}.${to.column}`}
-          className="mt-3 flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300"
-        >
-          <Link2 size={15} aria-hidden className="shrink-0" />
-          <code className="[overflow-wrap:anywhere]">
-            {from.table}.{from.column} → {to.table}.{to.column}
-          </code>
-        </div>
-      ))}
+      {manifest.relationships.length > 0 && (
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 py-2 font-medium">
+            <ChevronRight
+              aria-hidden
+              size={14}
+              className="group-open:rotate-90"
+            />
+            <Link2 aria-hidden size={15} />
+            Relationships ({manifest.relationships.length})
+          </summary>
+          <ul className="space-y-2 px-1.5 pb-2 text-xs text-gray-600 dark:text-gray-300">
+            {manifest.relationships.map(({ from, to }) => (
+              <li key={`${from.table}.${from.column}:${to.table}.${to.column}`}>
+                <code className="[overflow-wrap:anywhere]">
+                  {from.table}.{from.column} → {to.table}.{to.column}
+                </code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </aside>
   );
 }

@@ -146,7 +146,6 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
   );
   const { draft, options } =
     editors.get(manifest) ?? initialEditor(manifest, session);
-  const textarea = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const { completed, status, execute, cancel, reset } = useQueryRunner(
     session.engine,
@@ -184,14 +183,6 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
 
   function setDraft(sql: string) {
     setEditor({ draft: sql, options });
-  }
-
-  function insert(name: string) {
-    const input = textarea.current;
-    if (!input) return;
-    input.setRangeText(name, input.selectionStart, input.selectionEnd, "end");
-    setDraft(input.value);
-    input.focus();
   }
 
   function submit(action: QueryRequest["action"]) {
@@ -316,7 +307,6 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                 key={datasetKey(manifest)}
                 manifest={manifest}
                 rangeLayout={options.rangeLayout}
-                insert={insert}
               />
             )}
             <div className="min-w-0 space-y-4 p-3 @xl:p-4">
@@ -343,7 +333,6 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                   <textarea
                     id="query-draft"
                     className="input block min-h-32 resize-y bg-gray-50 font-mono text-sm leading-6 dark:bg-gray-900"
-                    ref={textarea}
                     spellCheck={false}
                     autoCapitalize="off"
                     autoCorrect="off"

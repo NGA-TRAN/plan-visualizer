@@ -6,9 +6,10 @@ The first run downloads the engine, so start online. Save your SQL before
 refreshing the page.
 
 1. In **Tiny shop**, open **Catalog** to inspect `orders` and `users`.
-   Each table lists its row and input partition counts. Expand it to see
-   columns, layout and sample data. Click a column to insert its name.
-   Open **Partition details** to see how rows are split into batches.
+   Tables start collapsed with row and input partition counts. Expand a
+   table to see columns, layout and sample data, or open **Partition details**
+   within it to see batch sizes. Expand **Relationships** below the tables
+   to see how to join them, for example `orders.user_id → users.id`.
 2. Choose **Join → Aggregate → Sort** under **Sample query**, or edit the
    SQL directly. **Run** (Ctrl/⌘ + Enter) returns rows. **Preview rows**
    limits the display, not the work done by the engine.

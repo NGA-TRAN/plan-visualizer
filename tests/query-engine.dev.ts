@@ -184,19 +184,29 @@ test("catalog, bounded preview, Explain and measured join diagrams use real SQL"
   const schema = page.getByRole("complementary", { name: "Schema" });
   await expect(schema.getByText("8 rows · 1 partition")).toBeVisible();
   await expect(schema.getByText("4 rows · 1 partition")).toBeVisible();
+  await expect(schema.locator("details[open]")).toHaveCount(0);
+  const relationships = schema.getByText("Relationships (1)");
+  const link = schema.getByText("orders.user_id → users.id");
+  await expect(link).toBeHidden();
+  await relationships.click();
+  await expect(link).toBeVisible();
+  await schema.getByText("orders", { exact: true }).click();
+  await relationships.click();
+  await expect(link).toBeHidden();
   await expect(
     schema.getByText("No sort order declared").first(),
   ).toBeVisible();
+  const draft = page.getByRole("textbox", { name: "SQL draft" });
+  const originalSql = await draft.inputValue();
+  await expect(schema.getByRole("button", { name: /Insert/ })).toHaveCount(0);
+  await schema.getByRole("list").getByText("amount", { exact: true }).click();
+  await expect(draft).toHaveValue(originalSql);
   const batches = schema.getByText("3 batches · 3, 3, 2 rows");
   await expect(batches).toBeHidden();
   await schema.getByText("Partition details").first().click();
   await expect(batches).toBeVisible();
   await schema.getByText("Sample data", { exact: true }).first().click();
   await expect(schema.getByRole("cell", { name: "101" })).toBeVisible();
-  const draft = page.getByRole("textbox", { name: "SQL draft" });
-  await draft.fill("SELECT ");
-  await schema.getByRole("button", { name: "Insert orders.amount" }).click();
-  await expect(draft).toHaveValue("SELECT amount");
   await page.getByLabel("Sample query").selectOption("join-agg-sort");
   await page.getByLabel("Preview rows").fill("1");
   await page.getByRole("button", { name: "Run", exact: true }).click();
@@ -392,6 +402,12 @@ test("catalog shows input partitions and per-partition order independent of targ
   const schema = page.getByRole("complementary", { name: "Schema" });
   const layout = page.getByLabel("Input layout");
   await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
+  await expect(schema.locator("details[open]")).toHaveCount(0);
+  await schema.getByText("Relationships (3)").click();
+  await expect(
+    schema.getByText("rides.station_id → stations.id"),
+  ).toBeVisible();
+  await schema.getByText("rides", { exact: true }).click();
   await expect(
     schema.getByText("No partition key or sort order declared"),
   ).toBeVisible();
@@ -438,6 +454,7 @@ test("range samples use declared order; changing settings or layout changes the 
   await page.addInitScript(useDownloads);
   await page.goto("./?tool=query");
   await page.getByLabel("Dataset").selectOption("bike-share");
+  await page.getByText("rides", { exact: true }).click();
   const layout = page.getByLabel("Input layout");
   const preset = page.getByLabel("Sample query");
   await expect(preset).toHaveAccessibleDescription(
