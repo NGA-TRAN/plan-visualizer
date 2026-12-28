@@ -17,7 +17,10 @@ type Table = {
   partitions: { batchRows: number[] }[];
   preview: Rows;
   range?: { key: string; cuts: number[] };
-  ordering?: { keys: { name: string; descending: boolean }[] } | null;
+  ordering: {
+    scope: "partition" | "global";
+    keys: { name: string; descending: boolean }[];
+  } | null;
 };
 
 export type DatasetManifest = {

@@ -182,9 +182,15 @@ test("catalog, bounded preview, Explain and measured join diagrams use real SQL"
   await expect(dataset).toHaveValue("tiny-shop");
   await expect(page.getByLabel("Batch size")).toHaveValue("3");
   const schema = page.getByRole("complementary", { name: "Schema" });
-  await expect(schema.getByText("8 rows")).toBeVisible();
-  await expect(schema.getByText("4 rows")).toBeVisible();
-  await expect(schema.getByText("Rows per batch: 3, 3, 2")).toBeVisible();
+  await expect(schema.getByText("8 rows · 1 partition")).toBeVisible();
+  await expect(schema.getByText("4 rows · 1 partition")).toBeVisible();
+  await expect(
+    schema.getByText("No sort order declared").first(),
+  ).toBeVisible();
+  const batches = schema.getByText("3 batches · 3, 3, 2 rows");
+  await expect(batches).toBeHidden();
+  await schema.getByText("Partition details").first().click();
+  await expect(batches).toBeVisible();
   await schema.getByText("Sample data", { exact: true }).first().click();
   await expect(schema.getByRole("cell", { name: "101" })).toBeVisible();
   const draft = page.getByRole("textbox", { name: "SQL draft" });
@@ -378,6 +384,54 @@ test("changing dataset cancels a pending query and restores independent drafts",
   await expect(results).toHaveCount(0);
 });
 
+test("catalog shows input partitions and per-partition order independent of target partitions", async ({
+  page,
+}) => {
+  await page.goto("./?tool=query");
+  await page.getByLabel("Dataset").selectOption("bike-share");
+  const schema = page.getByRole("complementary", { name: "Schema" });
+  const layout = page.getByLabel("Input layout");
+  await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
+  await expect(
+    schema.getByText("No partition key or sort order declared"),
+  ).toBeVisible();
+  await layout.selectOption("ranges");
+  await page.getByLabel("Target partitions").fill("8");
+  await expect(schema.getByText("16,384 rows · 4 partitions")).toBeVisible();
+  await expect(schema.getByText("24 rows · 4 partitions")).toBeVisible();
+  await expect(
+    schema.getByText("Range partitioned by station_id"),
+  ).toBeVisible();
+  await expect(
+    schema.getByText("Sorted within each partition").first(),
+  ).toBeVisible();
+  await expect(
+    schema.getByText("station_id ASC, start_hour ASC"),
+  ).toBeVisible();
+  const details = schema.getByRole("group", {
+    name: "rides partition details",
+  });
+  await expect(details.getByText("7,021 rows")).toBeHidden();
+  await details.getByText("Partition details").click();
+  await expect(details.getByText("P0 · < 7")).toBeVisible();
+  await expect(details.getByText("P1 · 7 to < 13")).toBeVisible();
+  await expect(details.getByText("P3 · ≥ 19")).toBeVisible();
+  await expect(details.getByText("7,021 rows")).toBeVisible();
+  await expect(
+    details.getByText("28 batches · 27 × 256 + 109 rows"),
+  ).toBeVisible();
+  await schema.getByText("stations", { exact: true }).click();
+  await expect(schema.getByText("Range partitioned by id")).toBeVisible();
+  await expect(schema.getByText("id ASC", { exact: true })).toBeVisible();
+  await layout.selectOption("original");
+  await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
+  await expect(schema.getByText("24 rows · 1 partition")).toBeVisible();
+  await expect(
+    schema.getByText(/partitioned by|Sorted within|station_id ASC/i),
+  ).toHaveCount(0);
+  await expect(schema.getByText("8 batches · 8 × 1,024 rows")).toHaveCount(2);
+});
+
 test("range samples use declared order; changing settings or layout changes the real plan", async ({
   page,
 }) => {
@@ -396,7 +450,7 @@ test("range samples use declared order; changing settings or layout changes the 
     await expect(layout).toHaveValue("ranges");
     await expect(page.getByLabel("Target partitions")).toHaveValue("4");
     await expect(
-      page.getByText(/Sorted by station_id, start_hour/),
+      page.getByText("station_id ASC, start_hour ASC", { exact: true }),
     ).toBeVisible();
     await explain.click();
     await expect(page.getByText(/Previous/)).toHaveCount(0);

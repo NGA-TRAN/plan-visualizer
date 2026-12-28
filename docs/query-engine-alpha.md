@@ -6,8 +6,9 @@ The first run downloads the engine, so start online. Save your SQL before
 refreshing the page.
 
 1. In **Tiny shop**, open **Catalog** to inspect `orders` and `users`.
-   Expand a table to see its row count, column types, nullability, input
-   partitions, batches and example rows. Click a column to insert its name.
+   Each table lists its row and input partition counts. Expand it to see
+   columns, layout and sample data. Click a column to insert its name.
+   Open **Partition details** to see how rows are split into batches.
 2. Choose **Join → Aggregate → Sort** under **Sample query**, or edit the
    SQL directly. **Run** (Ctrl/⌘ + Enter) returns rows. **Preview rows**
    limits the display, not the work done by the engine.
@@ -28,9 +29,14 @@ ORDER BY total DESC;
 
 Change `20` to `40` and compare the groups. Then try **Bike share**.
 The two **Peak hour counts** samples select four sorted station ranges,
-four target partitions and five optimizer options. Inspect the boundaries
-in **Catalog**, then compare **Explain** with **Input layout** set to
-**Original batches**. Keep the SQL and optimizer options the same.
+four target partitions and five optimizer options. In **Catalog**, compare
+`rides.station_id` and `stations.id` under **Partition details**. They share
+range boundaries. Within each `rides` partition, rows are sorted by station
+and then by `start_hour`. This does not guarantee SQL result order.
+
+Compare **Explain** with **Input layout** set to **Original batches**.
+Keep the SQL and optimizer options the same. **Target partitions** affects
+planning, not the supplied partitions shown in the catalog.
 Look at the arrows leaving the scans and where repartitioning appears.
 
 **Engine license** and **Engine notices** cover the SQL engine. The sidebar’s
