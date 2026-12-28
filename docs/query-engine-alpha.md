@@ -5,6 +5,11 @@ the default. SQL runs in your browser against the selected teaching dataset.
 The first run downloads the engine, so start online. Save your SQL before
 refreshing the page.
 
+If loading fails, **Retry** tries again without reloading the editor.
+If Plan Visualizer has updated since you opened the tab, use **Open latest
+in new tab** instead. Your existing drafts and diagram edits stay in the
+original tab.
+
 1. In **Tiny shop**, open **Catalog** to inspect `orders` and `users`.
    Tables start collapsed with row and input partition counts. Expand a
    table to see columns, layout and sample data, or open **Partition details**
