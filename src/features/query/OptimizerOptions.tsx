@@ -26,127 +26,102 @@ export function sameOptimizer(
 }
 
 type Props = {
-  range: boolean;
   values: OptimizerSettings;
-  onLayout: (range: boolean) => void;
   onChange: (optimizer: OptimizerSettings) => void;
 };
 
-export function OptimizerOptions({ range, values, onLayout, onChange }: Props) {
+export function OptimizerOptions({ values, onChange }: Props) {
   const count = Object.values(values).filter(
     (value) => value !== undefined,
   ).length;
   return (
-    <div className="space-y-2 rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700">
-      <label className="flex flex-wrap items-center gap-2 font-medium">
-        Input layout
-        <select
-          className="input w-auto max-w-full py-1"
-          value={range ? "ranges" : "original"}
-          onChange={(e) => onLayout(e.target.value === "ranges")}
-        >
-          <option value="original">Original batches</option>
-          <option value="ranges">4 sorted station ranges</option>
-        </select>
-      </label>
-      {range && (
-        <p className="text-gray-600 dark:text-gray-300">
-          Rides and stations share the same station boundaries. Rides are also
-          sorted by hour within each station.
+    <details className="rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700">
+      <summary className="cursor-pointer font-medium">
+        DataFusion optimizer ·{" "}
+        {count
+          ? `${count} ${count === 1 ? "override" : "overrides"}`
+          : "defaults"}
+      </summary>
+      <div className="mt-3 space-y-2">
+        <p>
+          Names below follow <code>datafusion.optimizer.</code> Blank values use
+          the 56.0.0 defaults shown.
         </p>
-      )}
-      <details>
-        <summary className="cursor-pointer font-medium">
-          DataFusion optimizer ·{" "}
-          {count
-            ? `${count} ${count === 1 ? "override" : "overrides"}`
-            : "defaults"}
-        </summary>
-        <div className="mt-3 space-y-2">
-          <p>
-            Names below follow <code>datafusion.optimizer.</code> Blank values
-            use the 56.0.0 defaults shown.
-          </p>
-          {thresholds.map(([key, label, fallback]) => (
-            <label
-              key={key}
-              className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2"
-            >
-              <span>
-                {label}
-                <code className="block text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
-                  {key}
-                </code>
-              </span>
-              <input
-                className="input px-2 py-1"
-                aria-label={key}
-                type="number"
-                min="0"
-                max="4294967295"
-                step="1"
-                value={values[key] ?? ""}
-                placeholder={String(fallback)}
-                onChange={(e) =>
-                  onChange({
-                    ...values,
-                    [key]:
-                      e.target.value === ""
-                        ? undefined
-                        : e.target.valueAsNumber,
-                  })
-                }
-              />
-            </label>
-          ))}
-          <label className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2">
+        {thresholds.map(([key, label, fallback]) => (
+          <label
+            key={key}
+            className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2"
+          >
             <span>
-              Round-robin repartition
+              {label}
               <code className="block text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
-                enable_round_robin_repartition
+                {key}
               </code>
             </span>
-            <select
-              aria-label="enable_round_robin_repartition"
-              className="input px-1 py-1"
-              value={values.enable_round_robin_repartition?.toString() ?? ""}
+            <input
+              className="input px-2 py-1"
+              aria-label={key}
+              type="number"
+              min="0"
+              max="4294967295"
+              step="1"
+              value={values[key] ?? ""}
+              placeholder={String(fallback)}
               onChange={(e) =>
                 onChange({
                   ...values,
-                  enable_round_robin_repartition:
-                    e.target.value === ""
-                      ? undefined
-                      : e.target.value === "true",
+                  [key]:
+                    e.target.value === "" ? undefined : e.target.valueAsNumber,
                 })
               }
-            >
-              <option value="">Auto (true)</option>
-              <option value="true">true</option>
-              <option value="false">false</option>
-            </select>
+            />
           </label>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className="underline"
-              onClick={() => onChange(rangeOptimizer)}
-            >
-              Range settings
-            </button>
-            <button
-              type="button"
-              className="underline"
-              onClick={() => onChange({})}
-            >
-              DataFusion defaults
-            </button>
-          </div>
-          <p>
-            Settings affect planning, not the input layout. Use Explain to check
-            what DataFusion chose.
-          </p>
+        ))}
+        <label className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2">
+          <span>
+            Round-robin repartition
+            <code className="block text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
+              enable_round_robin_repartition
+            </code>
+          </span>
+          <select
+            aria-label="enable_round_robin_repartition"
+            className="input px-1 py-1"
+            value={values.enable_round_robin_repartition?.toString() ?? ""}
+            onChange={(e) =>
+              onChange({
+                ...values,
+                enable_round_robin_repartition:
+                  e.target.value === "" ? undefined : e.target.value === "true",
+              })
+            }
+          >
+            <option value="">Auto (true)</option>
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            className="underline"
+            onClick={() => onChange(rangeOptimizer)}
+          >
+            Range settings
+          </button>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => onChange({})}
+          >
+            DataFusion defaults
+          </button>
         </div>
-      </details>
-    </div>
+        <p>
+          Settings affect planning, not the input layout. Use Explain to check
+          what DataFusion chose.
+        </p>
+      </div>
+    </details>
   );
 }

@@ -29,6 +29,10 @@ ORDER BY total DESC;
 ```
 
 Change `20` to `40` and compare the groups. Then try **Bike share**.
+Below **Dataset**, use **Input layout** to switch between **Original batches**
+and **4 sorted station ranges**. Both use the same rows. Switching layouts
+leaves your SQL, target partitions and optimizer settings unchanged.
+
 The two **Peak hour counts** samples select four sorted station ranges,
 four target partitions and five optimizer options. In **Catalog**, compare
 `rides.station_id` and `stations.id` under **Partition details**. They share

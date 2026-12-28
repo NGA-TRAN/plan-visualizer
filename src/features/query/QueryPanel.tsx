@@ -135,6 +135,55 @@ function initialEditor(manifest: DatasetManifest, session: Session) {
   };
 }
 
+function InputLayout({
+  range,
+  onChange,
+}: {
+  range: boolean;
+  onChange: (range: boolean) => void;
+}) {
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span id="query-layout-label">Input layout</span>
+      <div
+        role="radiogroup"
+        aria-labelledby="query-layout-label"
+        aria-describedby="query-layout-help"
+        className="flex rounded-lg border border-gray-300 p-0.5 text-xs font-medium dark:border-gray-600"
+      >
+        {[false, true].map((ranged) => (
+          <label
+            key={String(ranged)}
+            className={cn(
+              "relative flex cursor-pointer items-center rounded-md px-2.5 py-2 text-center has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary-500",
+              range === ranged
+                ? "bg-primary-600 text-white"
+                : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700",
+            )}
+          >
+            <input
+              type="radio"
+              name="query-layout"
+              checked={range === ranged}
+              onChange={() => onChange(ranged)}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+            {ranged ? "4 sorted station ranges" : "Original batches"}
+          </label>
+        ))}
+      </div>
+      <p
+        id="query-layout-help"
+        className="flex-1 basis-64 text-xs text-gray-600 dark:text-gray-300"
+      >
+        {range
+          ? "Rides and stations share station ID ranges. Rides are sorted by station, then hour."
+          : "Rides span two partitions with no declared partition key or sort order."}
+      </p>
+    </div>
+  );
+}
+
 function Workspace({ session, planView, selectedId }: WorkspaceProps) {
   const navigate = useNavigate();
   const [manifest, setManifest] = useState(session.initialDataset);
@@ -239,13 +288,13 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                 ))}
               </select>
             </label>
-            <label className="flex min-w-0 max-w-full flex-auto items-center gap-2 @xl:ml-auto @xl:flex-none">
+            <label className="flex min-w-0 max-w-full flex-auto items-center gap-2 @max-md:w-full @max-md:flex-col @max-md:items-start @max-md:gap-1 @xl:ml-auto @xl:flex-none">
               <span className="shrink-0">Sample query</span>
               <select
                 aria-describedby={
                   manifest.rangeTables ? "query-sample-help" : undefined
                 }
-                className="input min-w-0 py-1.5"
+                className="input min-w-0 py-1.5 text-ellipsis @max-md:px-1.5 @max-md:text-xs"
                 value={preset?.id ?? ""}
                 onChange={(event) => {
                   const selected = manifest.presets.find(
@@ -286,13 +335,18 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
               </select>
             </label>
             {manifest.rangeTables && (
-              <p
-                id="query-sample-help"
-                className="w-full text-xs text-gray-600 dark:text-gray-300"
-              >
-                Peak hour samples also set the input layout, target partitions
-                and optimizer options.
-              </p>
+              <>
+                <span id="query-sample-help" className="sr-only">
+                  Peak hour samples also set the input layout, target partitions
+                  and optimizer options.
+                </span>
+                <InputLayout
+                  range={options.rangeLayout}
+                  onChange={(rangeLayout) =>
+                    setEditor({ draft, options: { ...options, rangeLayout } })
+                  }
+                />
+              </>
             )}
           </div>
 
@@ -381,11 +435,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                 </div>
                 {manifest.rangeTables && (
                   <OptimizerOptions
-                    range={options.rangeLayout}
                     values={options.optimizer}
-                    onLayout={(rangeLayout) =>
-                      setEditor({ draft, options: { ...options, rangeLayout } })
-                    }
                     onChange={(optimizer) =>
                       setEditor({ draft, options: { ...options, optimizer } })
                     }

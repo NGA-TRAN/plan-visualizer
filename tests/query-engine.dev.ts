@@ -389,9 +389,54 @@ test("changing dataset cancels a pending query and restores independent drafts",
   await expect(page.getByLabel("Target partitions")).toHaveValue("2");
   await dataset.selectOption("bike-share");
   await expect(draft).toHaveValue("SELECT COUNT(*) FROM rides");
-  await expect(page.getByLabel("Input layout")).toHaveValue("ranges");
+  await expect(
+    page.getByRole("radio", { name: "4 sorted station ranges" }),
+  ).toBeChecked();
   await expect(page.getByLabel("Target partitions")).toHaveValue("4");
   await expect(results).toHaveCount(0);
+});
+
+test("Bike share exposes both layouts above the draft and lets users override a sample", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto("./?tool=query");
+  const dataset = page.getByLabel("Dataset");
+  const layout = page.getByRole("radiogroup", { name: "Input layout" });
+  const original = layout.getByRole("radio", { name: "Original batches" });
+  const ranges = layout.getByRole("radio", { name: "4 sorted station ranges" });
+  const draft = page.getByLabel("SQL draft");
+  const sample = page.getByLabel("Sample query");
+  await expect(dataset).toHaveValue("tiny-shop");
+  await expect(layout).toHaveCount(0);
+  await dataset.selectOption("bike-share");
+  await expect(original).toBeChecked();
+  await expect(ranges).toBeInViewport();
+  expect((await layout.boundingBox())!.y).toBeLessThan(
+    (await draft.boundingBox())!.y,
+  );
+  const editor = page.getByRole("region", { name: "Query editor" });
+  expect(await editor.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
+
+  await sample.selectOption("hourly-peak");
+  await expect(ranges).toBeChecked();
+  const sampleSql = await draft.inputValue();
+  await original.check();
+  await expect(draft).toHaveValue(sampleSql);
+  await expect(sample).toHaveValue("hourly-peak");
+  await expect(page.getByLabel("Target partitions")).toHaveValue("4");
+  await expect(
+    page.getByText(/DataFusion optimizer.*5 overrides/),
+  ).toBeVisible();
+
+  await draft.fill("SELECT * FROM rides");
+  await original.press("ArrowRight");
+  await expect(ranges).toBeChecked();
+  await expect(draft).toHaveValue("SELECT * FROM rides");
+  await dataset.selectOption("tiny-shop");
+  await expect(layout).toHaveCount(0);
 });
 
 test("catalog shows input partitions and per-partition order independent of target partitions", async ({
@@ -400,7 +445,7 @@ test("catalog shows input partitions and per-partition order independent of targ
   await page.goto("./?tool=query");
   await page.getByLabel("Dataset").selectOption("bike-share");
   const schema = page.getByRole("complementary", { name: "Schema" });
-  const layout = page.getByLabel("Input layout");
+  const layout = page.getByRole("radiogroup", { name: "Input layout" });
   await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
   await expect(schema.locator("details[open]")).toHaveCount(0);
   await schema.getByText("Relationships (3)").click();
@@ -411,7 +456,7 @@ test("catalog shows input partitions and per-partition order independent of targ
   await expect(
     schema.getByText("No partition key or sort order declared"),
   ).toBeVisible();
-  await layout.selectOption("ranges");
+  await layout.getByRole("radio", { name: "4 sorted station ranges" }).check();
   await page.getByLabel("Target partitions").fill("8");
   await expect(schema.getByText("16,384 rows · 4 partitions")).toBeVisible();
   await expect(schema.getByText("24 rows · 4 partitions")).toBeVisible();
@@ -439,7 +484,7 @@ test("catalog shows input partitions and per-partition order independent of targ
   await schema.getByText("stations", { exact: true }).click();
   await expect(schema.getByText("Range partitioned by id")).toBeVisible();
   await expect(schema.getByText("id ASC", { exact: true })).toBeVisible();
-  await layout.selectOption("original");
+  await layout.getByRole("radio", { name: "Original batches" }).check();
   await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
   await expect(schema.getByText("24 rows · 1 partition")).toBeVisible();
   await expect(
@@ -455,7 +500,7 @@ test("range samples use declared order; changing settings or layout changes the 
   await page.goto("./?tool=query");
   await page.getByLabel("Dataset").selectOption("bike-share");
   await page.getByText("rides", { exact: true }).click();
-  const layout = page.getByLabel("Input layout");
+  const layout = page.getByRole("radiogroup", { name: "Input layout" });
   const preset = page.getByLabel("Sample query");
   await expect(preset).toHaveAccessibleDescription(
     /input layout, target partitions and optimizer options/,
@@ -464,7 +509,9 @@ test("range samples use declared order; changing settings or layout changes the 
   const plan = page.locator("pre:visible").first();
   for (const id of ["hourly-peak", "hourly-peak-join"]) {
     await preset.selectOption(id);
-    await expect(layout).toHaveValue("ranges");
+    await expect(
+      layout.getByRole("radio", { name: "4 sorted station ranges" }),
+    ).toBeChecked();
     await expect(page.getByLabel("Target partitions")).toHaveValue("4");
     await expect(
       page.getByText("station_id ASC, start_hour ASC", { exact: true }),
@@ -525,7 +572,7 @@ test("range samples use declared order; changing settings or layout changes the 
   await expect(page.getByLabel("subset_repartition_threshold")).toHaveValue("");
   await explain.click();
   await expect(plan).toContainText("CollectLeft");
-  await layout.selectOption("original");
+  await layout.getByRole("radio", { name: "Original batches" }).check();
   await expect(page.getByText(/Previous/)).toBeVisible();
   await explain.click();
   await expect(page.getByText(/Previous/)).toHaveCount(0);
