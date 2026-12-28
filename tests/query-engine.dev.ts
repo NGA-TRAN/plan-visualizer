@@ -120,19 +120,29 @@ test("the shared header follows the active tool, not the contents of the editor"
   await checkHeader("Plan Visualizer", "plan-viz");
   await expect(page.locator("#plan-input")).toHaveValue("unsaved plan");
   await page.getByRole("link", { name: title }).click();
-  for (const width of [1024, 768, 320]) {
+  for (const width of [1280, 1152, 1024, 896, 768, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await expect
-      .poll(() =>
-        header.evaluate((el) =>
-          [...el.querySelectorAll("h1, a")].every(
-            (item) =>
-              item.getBoundingClientRect().height <=
-              parseFloat(getComputedStyle(item).lineHeight) + 1,
-          ),
-        ),
+      .poll(
+        () =>
+          header.evaluate((el) => {
+            const problems = [...el.querySelectorAll("h1, a")]
+              .filter(
+                (item) =>
+                  item.getBoundingClientRect().height >
+                  parseFloat(getComputedStyle(item).lineHeight) + 1,
+              )
+              .map((item) => item.textContent);
+            if (
+              el.scrollWidth > el.clientWidth ||
+              el.scrollHeight > el.clientHeight
+            )
+              problems.push("header overflow");
+            return problems;
+          }),
+        { message: `Header should fit at ${width}px` },
       )
-      .toBe(true);
+      .toEqual([]);
   }
 });
 

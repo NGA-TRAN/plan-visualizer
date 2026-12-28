@@ -98,42 +98,40 @@ function AppHeader() {
     "text-primary-600 underline hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300";
 
   return (
-    <header className="sticky top-0 z-30 grid h-16 grid-cols-[1fr_auto] items-center border-b border-gray-200 bg-white px-2 md:flex md:gap-3 md:px-4 dark:border-gray-800 dark:bg-gray-900">
-      <div className="flex items-center gap-1 md:gap-2">
-        <MobileMenuButton />
-        <h1
-          className={cn(
-            "text-[clamp(0.8rem,4.1vw,1.25rem)] font-semibold text-gray-900 dark:text-gray-100",
-            query ? "xl:text-3xl" : "lg:text-3xl",
-          )}
-        >
-          DataFusion {query ? <QueryEngineLabel /> : "Plan Visualizer"}
-        </h1>
-      </div>
-      <div className="col-span-2 row-start-2 flex items-center justify-center gap-2 text-xs text-gray-600 md:ml-auto md:gap-3 lg:text-sm dark:text-gray-400">
-        <span>
-          Powered by{" "}
+    <header className="@container sticky top-0 z-30 h-16 border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+      {/* The expanded sidebar takes 16rem out of the available width. */}
+      <div className="grid h-full grid-cols-[1fr_auto] items-center px-1 @md:px-2 @4xl:flex @4xl:gap-3 @4xl:px-4 @max-md:[&_button]:px-1.5">
+        <div className="flex items-center gap-1 @md:gap-2">
+          <MobileMenuButton />
+          <h1 className="text-[clamp(0.8rem,4cqw,1.25rem)] font-semibold text-gray-900 @5xl:text-3xl dark:text-gray-100">
+            DataFusion {query ? <QueryEngineLabel /> : "Plan Visualizer"}
+          </h1>
+        </div>
+        <div className="col-span-2 row-start-2 flex items-center justify-center gap-2 text-xs text-gray-600 @4xl:ml-auto @4xl:gap-3 @4xl:text-sm dark:text-gray-400">
+          <span>
+            Powered by{" "}
+            <a
+              href={`https://www.npmjs.com/package/${packageName}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={linkStyle}
+            >
+              {packageName}
+            </a>
+          </span>
+          <span aria-hidden="true">•</span>
           <a
-            href={`https://www.npmjs.com/package/${packageName}`}
+            href={`https://github.com/NGA-TRAN/plan-visualizer/issues/new?title=${issueTitle}`}
             target="_blank"
             rel="noopener noreferrer"
+            title="Report a bug or request a feature"
             className={linkStyle}
           >
-            {packageName}
+            Bugs &amp; features
           </a>
-        </span>
-        <span aria-hidden="true">•</span>
-        <a
-          href={`https://github.com/NGA-TRAN/plan-visualizer/issues/new?title=${issueTitle}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Report a bug or request a feature"
-          className={linkStyle}
-        >
-          Bugs &amp; features
-        </a>
+        </div>
+        <ThemeToggle />
       </div>
-      <ThemeToggle />
     </header>
   );
 }
