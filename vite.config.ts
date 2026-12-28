@@ -10,6 +10,34 @@ import { notices } from './notices'
 // Base path for GitHub Pages (repository name)
 const base = process.env.GITHUB_PAGES === 'true' ? '/plan-visualizer/' : '/'
 
+// Give the browser the actual chunk URL so an explicit retry can use a
+// fresh module URL without duplicating the panel or reloading the editor.
+function queryPanelUrl(): Plugin {
+  const id = 'virtual:query-panel-url'
+  const source = 'src/features/query/QueryPanel.tsx'
+  let mode: 'serve' | 'build' | undefined
+  return {
+    name: 'query-panel-url',
+    configResolved(config) {
+      if (config.define?.__LOCAL_QUERY_ENGINE__ === true) mode = config.command
+    },
+    resolveId(name) {
+      if (name === id) return '\0' + id
+    },
+    load(name) {
+      if (name !== '\0' + id) return
+      if (!mode) return 'export default ""'
+      if (mode === 'serve') return `export default ${JSON.stringify(base + source)}`
+      const ref = this.emitFile({
+        type: 'chunk',
+        id: path.resolve(__dirname, source),
+        preserveSignature: 'strict',
+      })
+      return `export default import.meta.ROLLUP_FILE_URL_${ref}`
+    },
+  }
+}
+
 // Serve only the prebuilt runtime files. Never copy them into public/ or
 // process them through Vite's module transforms, production build or PWA.
 function localEngine(): Plugin {
@@ -74,6 +102,7 @@ export default defineConfig((env) => {
     plugins: [
       react(),
       notices(),
+      queryPanelUrl(),
       query.plugin,
       VitePWA({
         strategies: 'injectManifest',

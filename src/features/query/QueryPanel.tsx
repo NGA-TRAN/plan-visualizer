@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { ArrowLeft, Database, Play, Square } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { QueryEngineLabel } from "@/features/navigation/components/QueryEngineLabel";
+import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
 import { QUERY_ROUTE } from "@/features/navigation/queryRoute";
 import { Button, Card } from "@/shared/components";
 import { cn } from "@/shared/utils/cn";
@@ -92,14 +93,7 @@ export default function QueryPanel() {
       ) : planView ? (
         missingPlan
       ) : error ? (
-        <Card className="space-y-3 p-4">
-          <p role="alert" className="break-words text-sm">
-            Query Engine is unavailable. {error}
-          </p>
-          <Button size="sm" onClick={retry}>
-            Retry
-          </Button>
-        </Card>
+        <QueryUnavailable retry={retry} detail={error.detail} />
       ) : (
         <p role="status" className="text-sm">
           Loading Query Engine…

@@ -1,8 +1,10 @@
 // Route Definitions with Lazy Loading
 // Implements code splitting for optimal bundle size
 
-import { Component, lazy, Suspense, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useState } from "react";
 import { createBrowserRouter, Outlet, useLocation } from "react-router-dom";
+import queryPanelUrl from "virtual:query-panel-url";
+import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
 import { isQueryRoute } from "@/features/navigation/queryRoute";
 import { LoadingSpinner } from "@/shared/components";
 import {
@@ -28,24 +30,35 @@ const PlanVisualizerPage = lazy(() =>
   ),
 );
 
-const QueryPanel = __LOCAL_QUERY_ENGINE__
-  ? lazy(() => import("@/features/query/QueryPanel"))
-  : null;
+function loadPanel(attempt: number) {
+  const url = attempt ? `${queryPanelUrl}?retry=${attempt}` : queryPanelUrl;
+  return lazy(
+    (): Promise<typeof import("@/features/query/QueryPanel")> =>
+      import(/* @vite-ignore */ url),
+  );
+}
 
-class QueryBoundary extends Component<{ children: ReactNode }> {
-  state = { failed: false };
+class QueryBoundary extends Component {
+  state = { failed: false, attempt: 0, Panel: loadPanel(0) };
 
   static getDerivedStateFromError() {
     return { failed: true };
   }
 
+  // React.lazy retains rejected promises, and browsers can retain failed
+  // imports. Reset both only when the user asks, keeping the Visualizer mounted.
+  retry = () => {
+    const attempt = this.state.attempt + 1;
+    this.setState({ failed: false, attempt, Panel: loadPanel(attempt) });
+  };
+
   render() {
-    return this.state.failed ? (
-      <p role="alert">
-        Query Engine is unavailable. Open Plan Visualizer from the sidebar.
-      </p>
-    ) : (
-      this.props.children
+    const { failed, Panel } = this.state;
+    if (failed) return <QueryUnavailable retry={this.retry} />;
+    return (
+      <Suspense fallback={<LoadingSpinner />}>
+        <Panel />
+      </Suspense>
     );
   }
 }
@@ -65,13 +78,9 @@ function LocalWorkspace() {
       <div hidden={query}>
         <PlanVisualizerPage sharedHash={sharedHash} />
       </div>
-      {visited && QueryPanel && (
+      {visited && (
         <div hidden={!query}>
-          <QueryBoundary>
-            <Suspense fallback={<LoadingSpinner />}>
-              <QueryPanel />
-            </Suspense>
-          </QueryBoundary>
+          <QueryBoundary />
         </div>
       )}
     </>

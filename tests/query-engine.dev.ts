@@ -511,6 +511,8 @@ test("a missing local module can be retried without refreshing or starting SQL",
   await expect(page.getByRole("alert")).toContainText(
     "Query Engine is unavailable",
   );
+  await expect(page.getByRole("alert")).toContainText(/connection/i);
+  await expect(page.getByRole("alert")).not.toContainText(/index\.js|https?:/);
   const originalPage = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("textbox", { name: "SQL draft" })).toHaveValue(
@@ -565,22 +567,40 @@ test("mobile dark mode restores the scrolled editor", async ({ page }) => {
 test("an unavailable query panel does not break the visualizer", async ({
   page,
 }) => {
+  const attempts: string[] = [];
   await page.route(
-    alpha ? "**/QueryPanel-*.js" : "**/QueryPanel.tsx*",
-    (route) => route.abort(),
+    alpha ? "**/QueryPanel-*.js*" : "**/QueryPanel.tsx*",
+    (route) => {
+      attempts.push(route.request().url());
+      return attempts.length < 3 ? route.abort() : route.continue();
+    },
   );
   await page.goto("./");
+  const originalPage = await page.evaluate(() => performance.timeOrigin);
   const input = page.locator("#plan-input");
   await input.fill("DataSourceExec: partitions=1");
   await page.getByRole("link", { name: title }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    /Query Engine is unavailable/,
-  );
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(/Query Engine is unavailable.*connection/i);
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await retry.click();
+  await expect.poll(() => attempts.length).toBe(2);
+  await expect(alert).toBeVisible();
   await page.getByRole("link", { name: "Plan Visualizer" }).click();
   await expect(input).toHaveValue("DataSourceExec: partitions=1");
   await expect(page.getByRole("button", { name: "Refresh now" })).toHaveCount(
     0,
   );
   await page.getByRole("button", { name: "Visualize", exact: true }).click();
+  await expect(page.locator(".excalidraw canvas").first()).toBeVisible();
+  await input.fill("unsaved input");
+  await page.getByRole("link", { name: title }).click();
+  await retry.click();
+  await expect(page.getByLabel("SQL draft")).toHaveValue(/INNER JOIN users/);
+  expect(new Set(attempts).size).toBe(3);
+  expect(page.workers()).toHaveLength(0);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(originalPage);
+  await page.getByRole("link", { name: "Plan Visualizer" }).click();
+  await expect(input).toHaveValue("unsaved input");
   await expect(page.locator(".excalidraw canvas").first()).toBeVisible();
 });

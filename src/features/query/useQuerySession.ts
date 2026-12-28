@@ -17,7 +17,7 @@ export type Session = {
 export function useQuerySession() {
   const [attempt, setAttempt] = useState(0);
   const [session, setSession] = useState<Session>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ detail?: string }>();
 
   useEffect(() => {
     let disposed = false;
@@ -52,11 +52,14 @@ export function useQuerySession() {
         });
       } catch (cause) {
         if (!disposed) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Check your connection and try again.",
-          );
+          // A rejected dynamic import exposes the internal module URL.
+          // Keep actionable catalog/version errors, not browser diagnostics.
+          setError({
+            detail:
+              cause instanceof Error && !(cause instanceof TypeError)
+                ? cause.message
+                : undefined,
+          });
         }
       }
     }
