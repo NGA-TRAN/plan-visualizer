@@ -36,9 +36,9 @@ import type { ProfileOptions } from "plan-viz";
 export const SAMPLE_CATEGORIES = [
   { id: "single-node", label: "Single-node plans" },
   { id: "custom", label: "Custom plans" },
-  { id: "distributed", label: "Distributed plans", status: "beta" },
-  { id: "metrics", label: "Plans with metrics", status: "beta" },
-  { id: "encoded", label: "Encoded plans", status: "alpha" },
+  { id: "distributed", label: "Distributed plans" },
+  { id: "metrics", label: "Plans with metrics" },
+  { id: "encoded", label: "Encoded plans", status: "beta" },
 ] as const;
 
 export type SampleCategory = (typeof SAMPLE_CATEGORIES)[number]["id"];

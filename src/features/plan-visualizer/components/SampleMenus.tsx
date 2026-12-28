@@ -38,13 +38,7 @@ export function SampleMenus({
             <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
               {category.label}{" "}
               {"status" in category && (
-                <span
-                  className={
-                    category.status === "alpha"
-                      ? "text-red-600 dark:text-red-400"
-                      : "text-amber-700 dark:text-amber-400"
-                  }
-                >
+                <span className="text-amber-700 dark:text-amber-400">
                   ({category.status})
                 </span>
               )}
