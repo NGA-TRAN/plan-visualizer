@@ -71,8 +71,8 @@ export function approvedPlan(): ReleasePlan {
           "29fd6f1d3bdb6cfd48cd9b35eda69c9ec963bf45ba62c77392658a859541933d",
       },
     },
-    // Both prior deployments (2508a50 and 403a65a) load alpha.2.
-    previous: [alpha2, alpha2],
+    // 8a98a01 uses the active engine; 2508a50 still loads alpha.2.
+    previous: [null, alpha2],
   };
 }
 

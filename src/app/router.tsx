@@ -239,18 +239,17 @@ function AppHeader({
         <div className="col-span-2 row-start-2 flex items-center justify-center gap-2 text-xs text-gray-600 @5xl:ml-auto @5xl:gap-3 @5xl:text-sm dark:text-gray-400">
           <span>
             Powered by{" "}
-            {__SIMULATOR_ENABLED__ && tool?.id === "simulator" ? (
-              packageName
-            ) : (
-              <a
-                href={`https://www.npmjs.com/package/${packageName}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={linkStyle}
-              >
-                {packageName}
-              </a>
-            )}
+            <a
+              href={
+                tool?.packageUrl ??
+                `https://www.npmjs.com/package/${packageName}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className={linkStyle}
+            >
+              {packageName}
+            </a>
           </span>
           <span aria-hidden="true">•</span>
           <a

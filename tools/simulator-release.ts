@@ -31,10 +31,27 @@ type Approval = {
 };
 type Pins = { active: Approval | null; retained: Approval[] };
 
+const releases = "https://github.com/NGA-TRAN/plan-simulator/releases";
+
 // Set only after review of the exact bytes, provenance and distribution rights.
 // Retain additional versions used by the previous two successful hosts.
 export function approvedSimulator(): Pins {
-  return { active: null, retained: [] };
+  const revision = "3f431a80a50b5236be4bcd6c4cdabdc256f222be";
+  return {
+    active: {
+      revision,
+      sha256:
+        "f98fb8099d0c10c3f31884e87d5cfede4a2336c554506279421e8216fc57b3aa",
+      rights: {
+        decision: `Apache-2.0, Basic Operators Alpha 1; ${releases}/tag/operators-${revision}`,
+        approvedSha256:
+          "f98fb8099d0c10c3f31884e87d5cfede4a2336c554506279421e8216fc57b3aa",
+        browserUseAndCaching: true,
+        publicReleaseAndForks: true,
+      },
+    },
+    retained: [],
+  };
 }
 
 export function lessonBundle(
@@ -118,7 +135,7 @@ export async function prepareSimulator(
     assert.equal(pin.rights.publicReleaseAndForks, true);
   }
   async function load(pin: Approval) {
-    const url = `https://github.com/NGA-TRAN/plan-visualizer/releases/download/operators-${pin.revision}/`;
+    const url = `${releases}/download/operators-${pin.revision}/`;
     const files = new Map<string, Buffer>();
     for (const name of publicFiles) files.set(name, await get(url + name));
     const bundle = lessonBundle(pin.revision, files);

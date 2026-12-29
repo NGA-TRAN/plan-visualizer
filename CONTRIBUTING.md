@@ -69,16 +69,26 @@ npm run dev
 
 The application will be available at `http://localhost:5173/` (or the next available port shown by Vite).
 
-### Optional local Query Engine (Alpha)
+### Preview the Pages build with Query Engine and Plan Simulator
 
-`npm run dev` and `npm run build` need no engine. To test the same pinned
-package as Pages, run `npm ci`, then:
+`npm run dev` and `npm run build` default to Visualizer only. To test all
+three tools with the same pinned releases as Pages, unset the local preview
+flags, run `npm ci`, then:
 
 ```sh
 GITHUB_PAGES=true npm run build:pages
 GITHUB_PAGES=true node tools/query-release.ts test
 GITHUB_PAGES=true node node_modules/vite/bin/vite.js preview --host 127.0.0.1
 ```
+
+The build downloads the Query Engine npm archive and the five Basic Operators
+assets from [plan-simulator releases](https://github.com/NGA-TRAN/plan-simulator/releases)
+without credentials. No Simulator npm package or sibling checkout is needed.
+In **Plan Simulator (Alpha)**, try **Next event** on Scan, then choose Hash Join.
+Switch tools and return to check that the lesson stays paused at your position.
+See [release checks](tools/QUERY_RELEASE.md) for digest and rollback rules.
+
+### Optional local Query Engine (Alpha)
 
 For engine development, `npm run build` in
 [Plan Query Engine](https://github.com/NGA-TRAN/plan-query-engine) creates

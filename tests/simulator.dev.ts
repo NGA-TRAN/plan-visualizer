@@ -33,8 +33,10 @@ test("the shared shell identifies the simulator and follows the host theme", asy
   await expect(header.getByRole("heading")).toHaveText(
     `DataFusion ${simulator}`,
   );
-  await expect(header).toContainText("Powered by plan-sim");
-  await expect(header.getByRole("link")).toHaveCount(1);
+  await expect(header).toContainText("Powered by plan-simulator");
+  await expect(
+    header.getByRole("link", { name: "plan-simulator", exact: true }),
+  ).toHaveAttribute("href", "https://github.com/NGA-TRAN/plan-simulator");
   await expect(
     header.getByRole("link", { name: "Bugs & features" }),
   ).toHaveAttribute(
@@ -57,7 +59,16 @@ test("the shared shell identifies the simulator and follows the host theme", asy
           (await link.getAttribute("href"))!,
         );
         expect(response.ok()).toBe(true);
-        expect((await response.text()).trim()).not.toBe("");
+        expect(response.headers()["content-type"]).toContain("text/plain");
+        const text = await response.text();
+        if (name === "Simulator license") {
+          expect(text).toMatch(/Apache License\s+Version 2\.0/);
+        } else {
+          expect(text).toContain("Apache DataFusion");
+          expect(text).toContain(
+            `NGA-TRAN/plan-simulator/tree/${simulatorRevision}`,
+          );
+        }
       }
     }
   } else await expect(page.getByText(/Local build [a-f0-9]+/)).toBeVisible();
@@ -95,59 +106,71 @@ test("the shared shell identifies the simulator and follows the host theme", asy
   await expect(link.getByRole("tooltip")).toBeVisible();
 });
 
-test("all basic operators start paused and fit the mobile workspace", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("./");
-  await page.getByRole("button", { name: "Toggle menu" }).click();
-  await page.getByRole("link", { name: simulator }).click();
-  await expect(
-    page.getByRole("button", { name: "Close menu" }),
-  ).not.toBeInViewport();
-  const select = picker(page);
-  await expect(select).toBeVisible();
-  const ids = await select
-    .locator("option")
-    .evaluateAll((options) =>
-      options.map((o) => (o as HTMLOptionElement).value),
-    );
-  // Verify the release catalog, including the removal of the two generic
-  // extensions. The picker itself always uses the upstream catalog.
-  expect(ids).toEqual([
-    "datasource-exec",
-    "filter-exec",
-    "repartition-exec",
-    "aggregate-exec",
-    "projection-exec",
-    "buffer-exec",
-    "hash-join-exec",
-    "sort-exec",
-    "sort-preserving-merge-exec",
-    "coalesce-partitions-exec",
-    "local-limit-exec",
-    "global-limit-exec",
-  ]);
-  for (const id of ids) {
-    await select.selectOption(id);
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`all basic operators step and finish on mobile in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    const width = colorScheme === "light" ? 390 : 375;
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("./");
+    await page.getByRole("button", { name: "Toggle menu" }).click();
+    await page.getByRole("link", { name: simulator }).click();
+    await expect(
+      page.getByRole("button", { name: "Close menu" }),
+    ).not.toBeInViewport();
+    const select = picker(page);
+    await expect(select).toBeVisible();
+    const ids = await select
+      .locator("option")
+      .evaluateAll((options) =>
+        options.map((o) => (o as HTMLOptionElement).value),
+      );
+    // Verify the release catalog, including the removal of the two generic
+    // extensions. The picker itself always uses the upstream catalog.
+    expect(ids).toEqual([
+      "datasource-exec",
+      "filter-exec",
+      "repartition-exec",
+      "aggregate-exec",
+      "projection-exec",
+      "buffer-exec",
+      "hash-join-exec",
+      "sort-exec",
+      "sort-preserving-merge-exec",
+      "coalesce-partitions-exec",
+      "local-limit-exec",
+      "global-limit-exec",
+    ]);
+    for (const id of ids) {
+      await select.selectOption(id);
+      await expect(time(page)).toHaveValue("0");
+      await expect(
+        page.locator(`[data-theme="${colorScheme}"] .operator-lesson`),
+        id,
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "How to read this" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Play", exact: true }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Next event" }).click();
+      await expect(time(page)).not.toHaveValue("0");
+      await finishLesson(page);
+      await expect(time(page), id).toHaveValue(
+        (await time(page).getAttribute("max"))!,
+      );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        id,
+      ).toBeLessThanOrEqual(width);
+    }
+    await page.reload();
+    await expect(select).toHaveValue("datasource-exec");
     await expect(time(page)).toHaveValue("0");
-    await expect(
-      page.getByRole("button", { name: "How to read this" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Play", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Next event" }).click();
-    await expect(time(page)).not.toHaveValue("0");
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-      id,
-    ).toBeLessThanOrEqual(390);
-  }
-  await page.reload();
-  await expect(select).toHaveValue("datasource-exec");
-  await expect(time(page)).toHaveValue("0");
-});
+  });
+}
 
 test("Filter keeps the predicate, inspector and paused position across tool changes", async ({
   page,
@@ -296,14 +319,17 @@ test("shared plan priority, query results and paused lessons survive navigation"
 
 test("retrying a failed adapter doesn't reload the host or lose edits", async ({
   page,
+  context,
 }) => {
   const failedAsset = simulatorRevision
     ? "**/assets/SimulatorPanel-*.js*"
     : "**/build/simulator/lessons.js*";
-  await page.route(failedAsset, (route) => route.abort(), {
+  await context.route(failedAsset, (route) => route.abort(), {
     times: 1,
   });
   await page.goto("./");
+  if (simulatorRevision)
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const input = page.locator("#plan-input");
   await input.fill("Keep me");
   await page.getByRole("link", { name: simulator }).click();
@@ -319,8 +345,37 @@ test("retrying a failed adapter doesn't reload the host or lose edits", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+for (const file of ["plan_sim_datafusion.js", "plan_sim_datafusion_bg.wasm"]) {
+  test(`retry recovers a failed ${file} without reloading the lesson or host`, async ({
+    page,
+  }) => {
+    const attempts: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith(`/datafusion/${file}`)) attempts.push(url.href);
+    });
+    await page.route(`**/datafusion/${file}`, (route) => route.abort(), {
+      times: 1,
+    });
+    await page.goto("./?tool=simulator");
+    const start = await page.evaluate(() => performance.timeOrigin);
+    await picker(page).selectOption("hash-join-exec");
+    await expect(
+      page.getByText("Could not load DataFusion.", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(picker(page)).toHaveValue("hash-join-exec");
+    await page.getByRole("button", { name: "Next event" }).click();
+    await expect(time(page)).not.toHaveValue("0");
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).not.toBe(attempts[0]);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(start);
+  });
+}
+
 test("Scan needs no engine and Hash Join loads only the lesson runtime", async ({
   page,
+  context,
 }) => {
   const requests: string[] = [];
   page.on("request", (request) => {
@@ -334,6 +389,12 @@ test("Scan needs no engine and Hash Join loads only the lesson runtime", async (
   await picker(page).selectOption("hash-join-exec");
   await page.getByRole("button", { name: "Next event" }).click();
   await expect(time(page)).not.toHaveValue("0");
+  // Already loaded lessons can share the initialized runtime in this tab.
+  await context.setOffline(true);
+  await picker(page).selectOption("sort-exec");
+  await expect(time(page)).toHaveValue("0");
+  await page.getByRole("button", { name: "Next event" }).click();
+  await expect(time(page)).not.toHaveValue("0");
   expect(requests.map((path) => path.split("/").pop())).toEqual([
     "plan_sim_datafusion.js",
     "plan_sim_datafusion_bg.wasm",
@@ -343,6 +404,17 @@ test("Scan needs no engine and Hash Join loads only the lesson runtime", async (
       expect(path).toMatch(
         /^\/plan-visualizer\/simulator\/[0-9a-f]{64}\/datafusion\//,
       );
+    const cached = await page.evaluate(async () => {
+      const urls: string[] = [];
+      for (const key of await caches.keys()) {
+        const cache = await caches.open(key);
+        for (const req of await cache.keys()) urls.push(req.url);
+      }
+      return urls.filter((url) =>
+        /SimulatorPanel-|\/simulator\/|\/datafusion\//.test(url),
+      );
+    });
+    expect(cached).toEqual([]);
   }
 });
 

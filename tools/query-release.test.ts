@@ -492,7 +492,7 @@ test("successive deployments, rollback and disable keep matching open-tab URLs a
 });
 
 test("Basic Operators require a reviewed bundle and roll back to the two-app host", async (t) => {
-  // No private checkout, package or remote access in CI.
+  // This fixture tests release checks without downloading real assets.
   const revision = "a".repeat(40);
   const code = `export const LESSONS = [{id:"datasource-exec",category:"basic-operators",label:"Scan"}];
     export const OperatorLesson = () => __SIMULATOR_BASE__;`;
@@ -517,7 +517,7 @@ test("Basic Operators require a reviewed bundle and roll back to the two-app hos
   const fetcher = t.mock.fn(async (url: string) => {
     assert(
       url.startsWith(
-        `https://github.com/NGA-TRAN/plan-visualizer/releases/download/operators-${revision}/`,
+        `https://github.com/NGA-TRAN/plan-simulator/releases/download/operators-${revision}/`,
       ),
     );
     return files.get(url.split("/").at(-1)!)!;
@@ -536,7 +536,10 @@ test("Basic Operators require a reviewed bundle and roll back to the two-app hos
     { active: pin, retained: [] },
     fetcher,
   );
-  assert.equal(fetcher.mock.callCount(), 5);
+  assert.deepEqual(
+    fetcher.mock.calls.map(({ arguments: [url] }) => url.split("/").at(-1)),
+    [...files.keys()],
+  );
   assert.throws(() =>
     lessonBundle(revision, new Map(files).set("source.map", Buffer.from("{}"))),
   );
