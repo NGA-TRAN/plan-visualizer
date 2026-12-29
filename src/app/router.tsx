@@ -226,16 +226,17 @@ function AppHeader({
 
   return (
     <header className="@container sticky top-0 z-30 h-16 border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-      {/* The expanded sidebar takes 16rem out of the available width. */}
-      <div className="grid h-full grid-cols-[1fr_auto] items-center px-1 @md:px-2 @4xl:flex @4xl:gap-3 @4xl:px-4 @max-md:[&_button]:px-1.5">
+      {/* Size for the space left by the sidebar. Keep links on a second
+          row until the title and both workspace controls fit beside them. */}
+      <div className="grid h-full grid-cols-[1fr_auto] items-center px-1 @md:px-2 @5xl:flex @5xl:gap-3 @5xl:px-4 @max-md:[&_button]:px-1.5">
         <div className="flex items-center gap-1 @md:gap-2">
           <MobileMenuButton />
-          <h1 className="text-[clamp(0.75rem,3.7cqw,1.25rem)] font-semibold text-gray-900 @5xl:text-3xl dark:text-gray-100">
+          <h1 className="text-[clamp(0.75rem,3.7cqw,1.25rem)] font-semibold text-gray-900 @max-md:tracking-tight @5xl:text-2xl @6xl:text-3xl dark:text-gray-100">
             DataFusion{" "}
             {tool ? <AlphaToolLabel name={tool.name} /> : "Plan Visualizer"}
           </h1>
         </div>
-        <div className="col-span-2 row-start-2 flex items-center justify-center gap-2 text-xs text-gray-600 @4xl:ml-auto @4xl:gap-3 @4xl:text-sm dark:text-gray-400">
+        <div className="col-span-2 row-start-2 flex items-center justify-center gap-2 text-xs text-gray-600 @5xl:ml-auto @5xl:gap-3 @5xl:text-sm dark:text-gray-400">
           <span>
             Powered by{" "}
             {__SIMULATOR_ENABLED__ && tool?.id === "simulator" ? (

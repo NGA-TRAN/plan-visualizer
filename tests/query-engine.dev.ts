@@ -126,7 +126,11 @@ test("the shared header follows the active tool, not the contents of the editor"
   await checkHeader("Plan Visualizer", "plan-viz");
   await expect(page.locator("#plan-input")).toHaveValue("unsaved plan");
   await page.getByRole("link", { name: title }).click();
-  for (const width of [1280, 1152, 1024, 896, 768, 375, 320]) {
+  // With the sidebar open, the header reaches 64rem and 72rem at 1280
+  // and 1408px. Check both sides of the layout and title-size changes.
+  for (const width of [
+    1408, 1407, 1280, 1279, 1152, 1024, 1023, 896, 768, 375, 320,
+  ]) {
     await page.setViewportSize({ width, height: 800 });
     await expect
       .poll(
