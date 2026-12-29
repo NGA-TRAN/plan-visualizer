@@ -1,13 +1,25 @@
 // Route Definitions with Lazy Loading
 // Implements code splitting for optimal bundle size
 
-import { Component, lazy, Suspense, useState } from "react";
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { createBrowserRouter, Outlet, useLocation } from "react-router-dom";
 import queryPanelUrl from "virtual:query-panel-url";
-import { QueryEngineLabel } from "@/features/navigation/components/QueryEngineLabel";
+import simulatorPanelUrl from "virtual:simulator-panel-url";
+import { AlphaToolLabel } from "@/features/navigation/components/AlphaToolLabel";
 import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
-import { isQueryRoute } from "@/features/navigation/queryRoute";
-import { LoadingSpinner } from "@/shared/components";
+import { activeTool } from "@/features/navigation/toolRoutes";
+import { Button, LoadingSpinner } from "@/shared/components";
 import {
   Sidebar,
   MobileMenuButton,
@@ -31,16 +43,24 @@ const PlanVisualizerPage = lazy(() =>
   ),
 );
 
-function loadPanel(attempt: number) {
-  const url = attempt ? `${queryPanelUrl}?retry=${attempt}` : queryPanelUrl;
+type PanelProps = { active: boolean };
+
+function loadPanel(source: string, attempt: number) {
+  const url = attempt ? `${source}?retry=${attempt}` : source;
   return lazy(
-    (): Promise<typeof import("@/features/query/QueryPanel")> =>
+    (): Promise<{ default: ComponentType<PanelProps> }> =>
       import(/* @vite-ignore */ url),
   );
 }
 
-class QueryBoundary extends Component {
-  state = { failed: false, attempt: 0, Panel: loadPanel(0) };
+// Each visited tool has its own lazy import, error state and retry counter.
+class ToolBoundary extends Component<
+  PanelProps & {
+    source: string;
+    unavailable: (retry: () => void) => ReactNode;
+  }
+> {
+  state = { failed: false, attempt: 0, Panel: loadPanel(this.props.source, 0) };
 
   static getDerivedStateFromError() {
     return { failed: true };
@@ -50,15 +70,19 @@ class QueryBoundary extends Component {
   // imports. Reset both only when the user asks, keeping the Visualizer mounted.
   retry = () => {
     const attempt = this.state.attempt + 1;
-    this.setState({ failed: false, attempt, Panel: loadPanel(attempt) });
+    this.setState({
+      failed: false,
+      attempt,
+      Panel: loadPanel(this.props.source, attempt),
+    });
   };
 
   render() {
     const { failed, Panel } = this.state;
-    if (failed) return <QueryUnavailable retry={this.retry} />;
+    if (failed) return this.props.unavailable(this.retry);
     return (
       <Suspense fallback={<LoadingSpinner />}>
-        <Panel />
+        <Panel active={this.props.active} />
       </Suspense>
     );
   }
@@ -66,34 +90,137 @@ class QueryBoundary extends Component {
 
 function LocalWorkspace() {
   const location = useLocation();
-  const query = isQueryRoute(location);
-  const [visited, setVisited] = useState(query);
+  const tool = activeTool(location);
+  const query = tool?.id === "query";
+  const simulator = __SIMULATOR_ENABLED__ && tool?.id === "simulator";
+  const [visitedQuery, setVisitedQuery] = useState(query);
+  const [visitedSimulator, setVisitedSimulator] = useState(simulator);
   const [sharedHash, setSharedHash] = useState(location.hash);
-  if (query && !visited) setVisited(true);
+  if (query && !visitedQuery) setVisitedQuery(true);
+  if (simulator && !visitedSimulator) setVisitedSimulator(true);
   // Don't reload a shared plan over subsequent edits on browser Back.
-  if (!query && sharedHash !== location.hash) setSharedHash(location.hash);
+  if (!tool && sharedHash !== location.hash) setSharedHash(location.hash);
 
   // Keep both editors mounted: the scene includes edits not in the source text.
   return (
     <>
-      <div hidden={query}>
+      <div hidden={!!tool}>
         <PlanVisualizerPage sharedHash={sharedHash} />
       </div>
-      {visited && (
+      {visitedQuery && (
         <div hidden={!query}>
-          <QueryBoundary />
+          <ToolBoundary
+            active={query}
+            source={queryPanelUrl}
+            unavailable={(retry) => <QueryUnavailable retry={retry} />}
+          />
+        </div>
+      )}
+      {__SIMULATOR_ENABLED__ && visitedSimulator && (
+        <div hidden={!simulator}>
+          <ToolBoundary
+            active={simulator}
+            source={simulatorPanelUrl}
+            unavailable={(retry) => (
+              <div className="space-y-3 text-sm text-gray-900 dark:text-gray-100">
+                <p role="alert">
+                  Plan Simulator is unavailable. Check your connection and try
+                  again.
+                </p>
+                <Button size="sm" onClick={retry}>
+                  Retry
+                </Button>
+              </div>
+            )}
+          />
         </div>
       )}
     </>
   );
 }
 
-function AppHeader() {
-  const location = useLocation();
-  const query = __LOCAL_QUERY_ENGINE__ && isQueryRoute(location);
-  const tool = query ? "Query Engine" : "Plan Visualizer";
-  const packageName = query ? "plan-query-engine" : "plan-viz";
-  const issueTitle = encodeURIComponent(`[${tool}] `);
+function AppHeader({
+  expanded,
+  onToggle,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const tool = activeTool(useLocation());
+  const toggle = useRef<HTMLButtonElement>(null);
+  const previous = useRef(expanded);
+  useLayoutEffect(() => {
+    if (previous.current !== expanded)
+      toggle.current?.focus({ preventScroll: true });
+    previous.current = expanded;
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Excalidraw stops Escape even when no command is active. Intercept
+      // only an idle editor during capture; let other tools handle it first.
+      const target = event.target;
+      const editor = target instanceof Element && target.closest(".excalidraw");
+      if (event.eventPhase === Event.CAPTURING_PHASE) {
+        if (
+          !editor ||
+          target.matches("input, textarea, [contenteditable]") ||
+          editor.querySelector(
+            ".dropdown-menu, .popover, .selected-shape-actions",
+          )
+        )
+          return;
+      } else if (editor) return;
+      // Give lesson dialogs (including those in a shadow root) and editor
+      // menus the first Escape. Don't close the workspace along with them.
+      if (
+        event
+          .composedPath()
+          .some(
+            (el) =>
+              el instanceof Element &&
+              el.matches('dialog, [role="dialog"], [role="menu"]'),
+          ) ||
+        Array.from(
+          document.querySelectorAll(
+            'dialog[open], [role="dialog"], [role="menu"]',
+          ),
+        ).some((el) => el.getClientRects().length)
+      )
+        return;
+      if (editor) event.stopPropagation();
+      onToggle();
+    }
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [expanded, onToggle]);
+
+  if (expanded) {
+    return (
+      <div className="sticky top-0 z-30 flex h-9 items-center justify-end bg-gray-50 px-2 dark:bg-gray-900">
+        <Button
+          ref={toggle}
+          variant="ghost"
+          size="sm"
+          onClick={onToggle}
+          title="Restore workspace (Esc)"
+          leftIcon={<Minimize2 size={16} aria-hidden />}
+        >
+          Restore workspace
+        </Button>
+      </div>
+    );
+  }
+  const packageName = tool?.packageName ?? "plan-viz";
+  const issueTitle = encodeURIComponent(
+    `[${tool?.name ?? "Plan Visualizer"}] `,
+  );
   const linkStyle =
     "text-primary-600 underline hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300";
 
@@ -103,21 +230,26 @@ function AppHeader() {
       <div className="grid h-full grid-cols-[1fr_auto] items-center px-1 @md:px-2 @4xl:flex @4xl:gap-3 @4xl:px-4 @max-md:[&_button]:px-1.5">
         <div className="flex items-center gap-1 @md:gap-2">
           <MobileMenuButton />
-          <h1 className="text-[clamp(0.8rem,4cqw,1.25rem)] font-semibold text-gray-900 @5xl:text-3xl dark:text-gray-100">
-            DataFusion {query ? <QueryEngineLabel /> : "Plan Visualizer"}
+          <h1 className="text-[clamp(0.75rem,3.7cqw,1.25rem)] font-semibold text-gray-900 @5xl:text-3xl dark:text-gray-100">
+            DataFusion{" "}
+            {tool ? <AlphaToolLabel name={tool.name} /> : "Plan Visualizer"}
           </h1>
         </div>
         <div className="col-span-2 row-start-2 flex items-center justify-center gap-2 text-xs text-gray-600 @4xl:ml-auto @4xl:gap-3 @4xl:text-sm dark:text-gray-400">
           <span>
             Powered by{" "}
-            <a
-              href={`https://www.npmjs.com/package/${packageName}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={linkStyle}
-            >
-              {packageName}
-            </a>
+            {__SIMULATOR_ENABLED__ && tool?.id === "simulator" ? (
+              packageName
+            ) : (
+              <a
+                href={`https://www.npmjs.com/package/${packageName}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={linkStyle}
+              >
+                {packageName}
+              </a>
+            )}
           </span>
           <span aria-hidden="true">•</span>
           <a
@@ -130,7 +262,19 @@ function AppHeader() {
             Bugs &amp; features
           </a>
         </div>
-        <ThemeToggle />
+        <div className="flex items-center">
+          <Button
+            ref={toggle}
+            variant="ghost"
+            size="sm"
+            onClick={onToggle}
+            title="Expand workspace"
+            aria-label="Expand workspace"
+          >
+            <Maximize2 className="h-5 w-5" aria-hidden />
+          </Button>
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );
@@ -139,23 +283,40 @@ function AppHeader() {
 // Layout component with Sidebar
 function RootLayout() {
   const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed);
+  const tool = activeTool(useLocation());
+  const simulator = __SIMULATOR_ENABLED__ && tool?.id === "simulator";
+  const current = tool?.id ?? "visualizer";
+  const [expandedTool, setExpandedTool] = useState<string | null>(null);
+  const wide = expandedTool === current;
+  // Expansion is temporary, including across Back/Forward between tools.
+  if (expandedTool && !wide) setExpandedTool(null);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* Sidebar */}
-      <Sidebar />
+      {!wide && <Sidebar />}
 
       {/* Main content area */}
       <div
-        className={cn(
-          "lg:transition-[margin-left] lg:duration-300",
-          sidebarCollapsed ? "lg:ml-16" : "lg:ml-64",
-        )}
+        className={cn(!wide && (sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"))}
       >
-        <AppHeader />
+        <AppHeader
+          expanded={wide}
+          onToggle={() => setExpandedTool(wide ? null : current)}
+        />
 
         {/* Page content */}
-        <main className="p-6">
+        <main
+          className={cn(
+            wide
+              ? "p-2 [--workspace-height:calc(100dvh-52px)] [--workspace-gain:60px]"
+              : simulator
+                ? "p-3 sm:p-4"
+                : tool
+                  ? "p-6"
+                  : "px-3 pt-3 sm:px-6 [--workspace-height:calc(100dvh-84px)]",
+          )}
+        >
           <Suspense
             fallback={
               <div className="flex items-center justify-center h-64">

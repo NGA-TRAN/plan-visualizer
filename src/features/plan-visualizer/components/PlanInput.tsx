@@ -11,6 +11,7 @@ import { SharePlanButton } from "./SharePlanButton";
 import { PlanViewControls } from "./PlanViewControls";
 
 export function PlanInput({
+  compact = false,
   value,
   onChange,
   onVisualize,
@@ -75,7 +76,7 @@ export function PlanInput({
   };
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex min-h-full flex-col">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
         <label
@@ -129,7 +130,8 @@ export function PlanInput({
       {/* Textarea */}
       <div
         className={cn(
-          "relative flex-1 min-h-[110px] sm:min-h-[120px] overflow-auto rounded-lg",
+          "relative flex-1 overflow-auto rounded-lg",
+          compact ? "min-h-[66px]" : "min-h-20 sm:min-h-[90px]",
           isDragOver &&
             "ring-2 ring-primary-500 ring-offset-2 dark:ring-offset-gray-900",
         )}
@@ -144,7 +146,8 @@ export function PlanInput({
           onKeyDown={handleKeyDown}
           placeholder={`Paste or drop a plan file here...\n\nExample 1 (Physical Plan only):\nProjectionExec: expr=[id@0 as id]\n  FilterExec: id@0 > 100\n    ParquetExec: file_groups={...}\n\nExample 2 (Full EXPLAIN output):\nEXPLAIN SELECT * FROM dim;\n+---------------+---------------------------------------------------------------------------------------------------------------------+\n| plan_type     | plan                                                                                                                |\n+---------------+---------------------------------------------------------------------------------------------------------------------+\n| logical_plan  | TableScan: dim2_parquet projection=[d_dkey, env, service, host]                                                     |\n| physical_plan | DataSourceExec: file_groups={1 groups: [[d_1.parquet]]}, projection=[d_dkey, env, service, host], file_type=parquet |\n+---------------+---------------------------------------------------------------------------------------------------------------------+`}
           className={cn(
-            "w-full h-full p-3 sm:p-4 font-mono text-xs sm:text-sm",
+            "absolute inset-0 w-full h-full font-mono text-xs sm:text-sm",
+            compact ? "p-2" : "p-3 sm:p-4",
             "bg-gray-50 dark:bg-gray-800/50",
             "border rounded-lg resize-none",
             "placeholder:text-gray-400 dark:placeholder:text-gray-500",
@@ -180,67 +183,82 @@ export function PlanInput({
         </div>
       )}
 
-      <PlanViewControls
-        plan={value}
-        settings={viewSettings}
-        onChange={onViewSettingsChange}
-        onHeightChange={onControlsHeightChange}
-        isSample={samples.some(
-          (s) => s.id === selectedSampleId && s.category === "metrics",
+      <div
+        className={cn(
+          compact && viewSettings.display === "off" && !diagnostics.length
+            ? "flex flex-wrap items-end justify-between gap-x-2"
+            : "contents",
         )}
-      />
-      {metricReport &&
-        metricReport.status !== "ready" &&
-        metricReport.status !== "off" && (
-          <p
-            role="status"
-            className="mt-2 text-xs text-gray-600 dark:text-gray-300"
-          >
-            {metricReport.status === "not-reported"
-              ? "Selected metric: Not reported in this plan."
-              : metricReport.status === "cohort-required"
-                ? "Choose a comparison group, then click Visualize."
-                : viewSettings.automaticInterpretation === false
-                  ? "This shared view uses saved manual metric settings. Click Visualize to use automatic interpretation."
-                  : "Displayed diagram: numeric comparison is unavailable for this metric. Values are shown as reported."}
-          </p>
+      >
+        <PlanViewControls
+          plan={value}
+          settings={viewSettings}
+          onChange={onViewSettingsChange}
+          onHeightChange={onControlsHeightChange}
+          isSample={samples.some(
+            (s) => s.id === selectedSampleId && s.category === "metrics",
+          )}
+        />
+        {metricReport &&
+          metricReport.status !== "ready" &&
+          metricReport.status !== "off" && (
+            <p
+              role="status"
+              className="mt-2 text-xs text-gray-600 dark:text-gray-300"
+            >
+              {metricReport.status === "not-reported"
+                ? "Selected metric: Not reported in this plan."
+                : metricReport.status === "cohort-required"
+                  ? "Choose a comparison group, then click Visualize."
+                  : viewSettings.automaticInterpretation === false
+                    ? "This shared view uses saved manual metric settings. Click Visualize to use automatic interpretation."
+                    : "Displayed diagram: numeric comparison is unavailable for this metric. Values are shown as reported."}
+            </p>
+          )}
+        {diagnostics.length > 0 && (
+          <details className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+            <summary className="cursor-pointer">
+              Plan notes ({diagnostics.length})
+            </summary>
+            <ul className="mt-1 list-disc pl-4">
+              {diagnostics.map((message, index) => (
+                <li key={index}>{message}</li>
+              ))}
+            </ul>
+          </details>
         )}
-      {diagnostics.length > 0 && (
-        <details className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-          <summary className="cursor-pointer">
-            Plan notes ({diagnostics.length})
-          </summary>
-          <ul className="mt-1 list-disc pl-4">
-            {diagnostics.map((message, index) => (
-              <li key={index}>{message}</li>
-            ))}
-          </ul>
-        </details>
-      )}
 
-      {/* Actions */}
-      <div className="mt-3 sm:mt-4 flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-        <p className="text-xs text-gray-500 dark:text-gray-400 hidden sm:block">
-          Press{" "}
-          <kbd className="px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-700 rounded">
-            Ctrl
-          </kbd>
-          +
-          <kbd className="px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-700 rounded">
-            Enter
-          </kbd>{" "}
-          to visualize with selected settings
-        </p>
-        <div className="flex gap-2">
-          <SharePlanButton plan={value} settings={viewSettings} />
-          <Button
-            onClick={onVisualize}
-            isLoading={isLoading}
-            className="gap-2 flex-1 sm:flex-none"
-          >
-            <Play className="w-4 h-4" />
-            Visualize
-          </Button>
+        {/* Actions */}
+        <div
+          className={cn(
+            "mt-3 flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2",
+            compact && "grow sm:grow-0 sm:justify-end",
+          )}
+        >
+          {!compact && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 hidden sm:block">
+              Press{" "}
+              <kbd className="px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-700 rounded">
+                Ctrl
+              </kbd>
+              +
+              <kbd className="px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-700 rounded">
+                Enter
+              </kbd>{" "}
+              to visualize with selected settings
+            </p>
+          )}
+          <div className="flex gap-2">
+            <SharePlanButton plan={value} settings={viewSettings} />
+            <Button
+              onClick={onVisualize}
+              isLoading={isLoading}
+              className="gap-2 flex-1 sm:flex-none"
+            >
+              <Play className="w-4 h-4" />
+              Visualize
+            </Button>
+          </div>
         </div>
       </div>
     </div>

@@ -108,8 +108,14 @@ test("the shared header follows the active tool, not the contents of the editor"
   ).toHaveCount(0);
   await checkHeader("Query Engine", "plan-query-engine");
   await page.getByLabel("SQL draft").fill("SELECT 42 AS answer");
+  const expand = header.getByRole("button", { name: "Expand workspace" });
+  await expand.click();
+  await expect(header).toBeHidden();
+  await expect(page.getByLabel("SQL draft")).toHaveValue("SELECT 42 AS answer");
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await page.getByRole("button", { name: "Visualize plan" }).click();
+  await page.getByRole("button", { name: "Restore workspace" }).click();
+  await expect(expand).toBeFocused();
   await expect(
     page.getByRole("button", { name: "Back to query" }),
   ).toBeVisible();

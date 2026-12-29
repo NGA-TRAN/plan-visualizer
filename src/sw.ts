@@ -62,9 +62,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(activate());
 });
 
-// The optional SQL panel isn't precached. A cached shell can point at a
+// Optional panels aren't precached. A cached shell can point at a
 // retired panel while the next worker is still installing.
-async function queryShell(request: Request) {
+async function optionalToolShell(request: Request) {
   const live = await fetch(request, { cache: "no-store" }).catch(() => null);
   if (live?.ok) return live;
   return (
@@ -81,8 +81,9 @@ self.addEventListener("fetch", (event) => {
   // (including one added by a later release) into a React Router 404.
   const shell =
     request.mode === "navigate" && /^(?:settings(?:\/.*)?)?$/.test(path);
-  if (shell && path === "" && url.searchParams.get("tool") === "query") {
-    event.respondWith(queryShell(request));
+  const tool = url.searchParams.get("tool");
+  if (shell && path === "" && (tool === "query" || tool === "simulator")) {
+    event.respondWith(optionalToolShell(request));
     return;
   }
   const key = shell ? "index.html" : url.origin + url.pathname;

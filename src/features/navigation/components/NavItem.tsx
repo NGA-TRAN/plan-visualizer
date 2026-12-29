@@ -3,8 +3,8 @@
 
 import { Link } from "react-router-dom";
 import { NavIcon } from "./NavIcon";
-import { QueryEngineLabel } from "./QueryEngineLabel";
-import { QUERY_ROUTE } from "../queryRoute";
+import { AlphaToolLabel } from "./AlphaToolLabel";
+import { optionalTools } from "../toolRoutes";
 import { cn } from "@/shared/utils/cn";
 import type { NavigationItem } from "@/types";
 
@@ -23,8 +23,8 @@ export function NavItem({
 }: NavItemProps) {
   if (!item.route) return null;
 
-  const isQuery = __LOCAL_QUERY_ENGINE__ && item.route === QUERY_ROUTE;
-  const showTooltip = collapsed && isQuery;
+  const tool = optionalTools.find((tool) => tool.route === item.route);
+  const showTooltip = collapsed && !!tool;
 
   return (
     <Link
@@ -39,11 +39,12 @@ export function NavItem({
         collapsed && "justify-center px-2",
         showTooltip && "group",
       )}
-      title={collapsed && !isQuery ? item.label : undefined}
+      aria-current={isActive ? "page" : undefined}
+      title={collapsed && !tool ? item.label : undefined}
       aria-label={showTooltip ? item.label : undefined}
     >
       <NavIcon name={item.icon} className="w-5 h-5 flex-shrink-0" />
-      {(!collapsed || isQuery) && (
+      {(!collapsed || tool) && (
         <span
           role={showTooltip ? "tooltip" : undefined}
           className={
@@ -52,7 +53,7 @@ export function NavItem({
               : "flex-1"
           }
         >
-          {isQuery ? <QueryEngineLabel /> : item.label}
+          {tool ? <AlphaToolLabel name={tool.name} /> : item.label}
         </span>
       )}
       {!collapsed && item.badge !== undefined && (

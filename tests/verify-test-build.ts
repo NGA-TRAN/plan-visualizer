@@ -3,21 +3,27 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { loadQueryAssets } from "../tools/query-preview";
-import { alpha, preview, release } from "./query-mode";
+import {
+  alpha,
+  preview,
+  release,
+  simulatorRevision,
+  testSite,
+} from "./query-mode";
 
 export default async function verifyTestBuild(config: FullConfig) {
   // A hidden menu alone is insufficient: Pages publishes the whole directory,
   // and Workbox precaches JavaScript and WASM. The existing zstd decoder is OK.
   const localOnly =
     /query-engine\/|plan_query_engine|plan_\w+_datafusion|QueryPanel|Query Engine \(Alpha\)|tpch-0\.001|\.arrow$/;
-  const entries = await readdir("dist", {
+  const entries = await readdir(testSite, {
     recursive: true,
     withFileTypes: true,
   });
   const files = entries
     .filter((e) => e.isFile())
     .map((e) =>
-      relative("dist", join(e.parentPath, e.name)).split(sep).join("/"),
+      relative(testSite, join(e.parentPath, e.name)).split(sep).join("/"),
     );
   if (preview) {
     const bundle = loadQueryAssets(
@@ -30,7 +36,7 @@ export default async function verifyTestBuild(config: FullConfig) {
     );
     for (const [name, expected] of Array.from(bundle.files)) {
       assert.ok(
-        (await readFile(join("dist", bundle.path, name))).equals(expected),
+        (await readFile(join(testSite, bundle.path, name))).equals(expected),
         `Changed ${name}`,
       );
     }
@@ -41,7 +47,29 @@ export default async function verifyTestBuild(config: FullConfig) {
       "Missing lazy Query Engine panel",
     );
   }
+  assert.equal(
+    files.filter((f) => /^assets\/SimulatorPanel-[\w-]+\.js$/.test(f)).length,
+    simulatorRevision ? 1 : 0,
+  );
   for (const file of files) {
+    const contents = /\.(js|html)$/.test(file)
+      ? await readFile(join(testSite, file), "utf8")
+      : "";
+    const simulator =
+      simulatorRevision && file !== "sw.js"
+        ? /build\/simulator\/|src\/features\/simulator\/|\.map$|__SIMULATOR_BASE__/
+        : /SimulatorPanel|plan_sim_datafusion|build\/simulator\/|tool=simulator|Plan Simulator|plan-sim\b/;
+    // Only verified runtimes can be retained for old tabs on rollback.
+    if (release && file.startsWith("simulator/")) {
+      assert.match(
+        file,
+        /^simulator\/[a-f0-9]{64}\/(?:LICENSE\.txt|NOTICE\.txt|datafusion\/plan_sim_datafusion(?:\.js|_bg\.wasm))$/,
+      );
+      continue;
+    }
+    if (simulator.test(file) || simulator.test(contents)) {
+      throw new Error(`Unexpected local Simulator in production: ${file}`);
+    }
     // A rollback keeps the previous verified runtimes for open tabs, but
     // the current UI, bundles and service worker must still be engine-free.
     const retained = release === "disabled" && file.startsWith("query-engine/");
@@ -49,11 +77,7 @@ export default async function verifyTestBuild(config: FullConfig) {
       (alpha || retained) && file !== "sw.js"
         ? /tpch-0\.001|query_ipc|\.arrow$|\.bin$/
         : localOnly;
-    if (
-      forbidden.test(file) ||
-      (/\.(js|html)$/.test(file) &&
-        forbidden.test(await readFile(join("dist", file), "utf8")))
-    ) {
+    if (forbidden.test(file) || forbidden.test(contents)) {
       throw new Error(`Unexpected local Query Engine in production: ${file}`);
     }
   }

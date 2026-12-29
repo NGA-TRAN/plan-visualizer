@@ -1,10 +1,31 @@
 /// <reference types="vite/client" />
 
 declare const __LOCAL_QUERY_ENGINE__: boolean;
+declare const __SIMULATOR_ENABLED__: boolean;
+declare const __SIMULATOR_NOTICES__: string;
 declare const __QUERY_ENGINE_BASE__: string;
 declare const __QUERY_DATAFUSION_VERSION__: string;
 
 declare module "virtual:query-panel-url" {
   const url: string;
   export default url;
+}
+
+declare module "virtual:simulator-panel-url" {
+  const url: string;
+  export default url;
+}
+
+declare module "virtual:simulator-lessons" {
+  export const revision: string;
+  export const LESSONS: readonly {
+    id: string;
+    category: string;
+    label: string;
+  }[];
+  export const OperatorLesson: import("react").ComponentType<{
+    id: string;
+    theme: "light" | "dark";
+    active: boolean;
+  }>;
 }

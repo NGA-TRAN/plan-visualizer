@@ -14,6 +14,11 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { loadQueryAssets } from "./query-preview.ts";
 import {
+  lessonBundle,
+  prepareSimulator,
+  verifySimulator,
+} from "./simulator-release.ts";
+import {
   browserTestMode,
   buildRelease,
   prepareRelease,
@@ -113,6 +118,9 @@ test("release commands reject private overrides before downloading", () => {
     "QUERY_SHA256",
     "QUERY_ALPHA_PREVIEW",
     "LOCAL_QUERY_ENGINE",
+    "LOCAL_SIMULATOR",
+    "SIMULATOR_REVIEW",
+    "SIMULATOR_TEST_REVISION",
   ]) {
     assert.throws(
       () =>
@@ -461,6 +469,106 @@ test("successive deployments, rollback and disable keep matching open-tab URLs a
     }
     history.unshift(active);
   }
+});
+
+test("Basic Operators require a reviewed bundle and roll back to the two-app host", async (t) => {
+  // No private checkout, package or remote access in CI.
+  const revision = "a".repeat(40);
+  const code = `export const LESSONS = [{id:"datasource-exec",category:"basic-operators",label:"Scan"}];
+    export const OperatorLesson = () => __SIMULATOR_BASE__;`;
+  const files = new Map([
+    ["lessons.js", Buffer.from(code)],
+    ["plan_sim_datafusion.js", Buffer.from("export function run_sql() {}")],
+    ["plan_sim_datafusion_bg.wasm", Buffer.from("\0asm\x01\0\0\0")],
+    ["LICENSE.txt", Buffer.from("Synthetic license")],
+    ["NOTICE.txt", Buffer.from("Apache DataFusion fixture")],
+  ]);
+  const { digest } = lessonBundle(revision, files);
+  const pin = {
+    revision,
+    sha256: digest,
+    rights: {
+      decision: "Synthetic only",
+      approvedSha256: digest,
+      browserUseAndCaching: true,
+      publicReleaseAndForks: true,
+    },
+  } as const;
+  const fetcher = t.mock.fn(async (url: string) => {
+    assert(
+      url.startsWith(
+        `https://github.com/NGA-TRAN/plan-visualizer/releases/download/operators-${revision}/`,
+      ),
+    );
+    return files.get(url.split("/").at(-1)!)!;
+  });
+  await assert.rejects(
+    prepareSimulator(
+      {
+        active: { ...pin, rights: { ...pin.rights, decision: "" } },
+        retained: [],
+      },
+      fetcher,
+    ),
+  );
+  assert.equal(fetcher.mock.callCount(), 0);
+  const enabled = await prepareSimulator(
+    { active: pin, retained: [] },
+    fetcher,
+  );
+  assert.equal(fetcher.mock.callCount(), 5);
+  assert.throws(() =>
+    lessonBundle(revision, new Map(files).set("source.map", Buffer.from("{}"))),
+  );
+  for (const extra of [
+    "join-agg-sort",
+    "sourceMappingURL=private",
+    "react-flow",
+  ]) {
+    assert.throws(() =>
+      lessonBundle(
+        revision,
+        new Map(files).set("lessons.js", Buffer.from(code + extra)),
+      ),
+    );
+  }
+  await assert.rejects(
+    prepareSimulator({ active: pin, retained: [] }, async (url) =>
+      url.endsWith("LICENSE.txt") ? Buffer.from("Changed") : fetcher(url),
+    ),
+    /digest mismatch/,
+  );
+  const item = fixture(t, "1.0.0");
+  const query = await prepareRelease(
+    { active: item.pin, previous: [null] },
+    async () => new Response(item.bytes),
+  );
+  const site = scratch(t);
+  await buildRelease(site, query, enabled);
+  const panel = readdirSync(join(site, "assets")).find((name) =>
+    name.startsWith("SimulatorPanel-"),
+  )!;
+  assert(!readFileSync(join(site, "index.html"), "utf8").includes(panel));
+  const js = readFileSync(join(site, "assets", panel), "utf8");
+  assert.match(js, /Simulator notices/);
+  assert.match(js, /Simulator license/);
+  const rollback = await prepareSimulator(
+    { active: null, retained: [pin] },
+    fetcher,
+  );
+  const restored = scratch(t);
+  await buildRelease(restored, query, rollback);
+  assert(!readdirSync(join(restored, "assets")).includes(panel));
+  retainHostAssets(restored, query, [site]);
+  verifySimulator(restored, rollback, true);
+  assert.throws(
+    () => verifySimulator(restored, rollback),
+    /Unexpected SimulatorPanel/,
+  );
+  writeFileSync(join(restored, "simulator", digest, "NOTICE.txt"), "different");
+  assert.throws(() => verifySimulator(restored, rollback, true), /NOTICE/);
+  writeFileSync(join(site, "sw.js"), `assets/${panel}`);
+  assert.throws(() => verifySimulator(site, enabled));
 });
 
 test("refuse contaminated builds and check the combined artifact again after host retention", async (t) => {

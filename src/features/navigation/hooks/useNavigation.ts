@@ -3,7 +3,7 @@
 
 import { useAppStore, useNavigationItems, useSidebarCollapsed } from "@/store";
 import { useLocation } from "react-router-dom";
-import { isQueryRoute, QUERY_ROUTE } from "../queryRoute";
+import { activeTool } from "../toolRoutes";
 
 export function useNavigation() {
   const location = useLocation();
@@ -14,13 +14,8 @@ export function useNavigation() {
   const toggleMobileNav = useAppStore((state) => state.toggleMobileNav);
   const closeMobileNav = useAppStore((state) => state.closeMobileNav);
 
-  // Check if a route is active
-  const isActiveRoute = (route?: string) => {
-    if (!route) return false;
-    if (__LOCAL_QUERY_ENGINE__ && isQueryRoute(location))
-      return route === QUERY_ROUTE;
-    return location.pathname === route;
-  };
+  const currentPath = activeTool(location)?.route ?? location.pathname;
+  const isActiveRoute = (route?: string) => currentPath === route;
 
   // Check if any child route is active
   const hasActiveChild = (item: { children?: Array<{ route?: string }> }) => {
@@ -37,6 +32,6 @@ export function useNavigation() {
     closeMobileNav,
     isActiveRoute,
     hasActiveChild,
-    currentPath: location.pathname,
+    currentPath,
   };
 }

@@ -13,6 +13,14 @@ import {
   verifyArchive,
   type Approval,
 } from "./query-archive.ts";
+import {
+  approvedSimulator,
+  lessonPlugin,
+  prepareSimulator,
+  stageSimulator,
+  verifySimulator,
+  type Simulator,
+} from "./simulator-release.ts";
 
 export type { Approval };
 export type ReleasePlan = {
@@ -24,12 +32,13 @@ export type ReleasePlan = {
 
 // Only source-controlled releases. Never resolve a moving npm tag or
 // accept an override from an archive, CLI flag or environment variable.
-function approvedPlan(): ReleasePlan {
+export function approvedPlan(): ReleasePlan {
   return {
     active: {
       version: "0.1.0-alpha.2",
       url: "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.2.tgz",
-      sha256: "9dd1c0db3d86757e68c350d7b62918de5bca9e316b8b68de1362ff4497744462",
+      sha256:
+        "9dd1c0db3d86757e68c350d7b62918de5bca9e316b8b68de1362ff4497744462",
       rights: {
         decision:
           "Apache-2.0, Tiny shop and Bike share v1; https://www.npmjs.com/package/plan-query-engine/v/0.1.0-alpha.2",
@@ -158,10 +167,15 @@ export function browserTestMode(site: string, release: Release) {
   return release.active ?? "disabled";
 }
 
-export function testRelease(release: Release) {
+export function testRelease(release: Release, simulator: Simulator) {
   rejectPreview();
+  verifySimulator("dist", simulator);
   execFileSync("npm", ["run", "test:e2e"], {
-    env: { ...process.env, QUERY_TEST_RELEASE: browserTestMode("dist", release) },
+    env: {
+      ...process.env,
+      QUERY_TEST_RELEASE: browserTestMode("dist", release),
+      SIMULATOR_TEST_REVISION: simulator.active?.revision ?? "",
+    },
     stdio: "inherit",
   });
 }
@@ -252,20 +266,37 @@ function rejectPreview() {
     "QUERY_SHA256",
     "QUERY_ALPHA_PREVIEW",
     "LOCAL_QUERY_ENGINE",
+    "LOCAL_SIMULATOR",
+    "SIMULATOR_REVIEW",
+    "SIMULATOR_TEST_REVISION",
   ]) {
     assert(!(key in process.env), "Unset all private preview variables");
   }
 }
 
-export async function buildRelease(site: string, release: Release) {
+export async function buildRelease(
+  site: string,
+  release: Release,
+  simulator: Simulator = { active: null, retained: [] },
+) {
   rejectPreview();
+  const lessons = simulator.active;
+  if (lessons) {
+    assert(release.active, "Simulator requires Query Engine");
+    if (lessons.review) assert.equal(site, "build/simulator-review/site");
+  }
   const { build } = await import("vite");
   const base = "/plan-visualizer/";
   await build({
     base,
     logLevel: "error",
     build: { outDir: site },
+    plugins: lessons ? [lessonPlugin(lessons)] : [],
     define: {
+      __SIMULATOR_ENABLED__: !!lessons,
+      __SIMULATOR_NOTICES__: JSON.stringify(
+        lessons && !lessons.review ? lessons.base : "",
+      ),
       __LOCAL_QUERY_ENGINE__: release.active !== null,
       __QUERY_ENGINE_BASE__: JSON.stringify(
         release.active
@@ -275,6 +306,7 @@ export async function buildRelease(site: string, release: Release) {
     },
   });
   stageRelease(site, release);
+  stageSimulator(site, simulator);
 }
 
 if (import.meta.main) {
@@ -289,8 +321,12 @@ if (import.meta.main) {
   );
   assert.equal(process.env.GITHUB_PAGES, "true", "Expected GITHUB_PAGES=true");
   const release = await prepareRelease(plan);
-  if (action === "build") await buildRelease("dist", release);
-  else if (action === "test") testRelease(release);
-  else if (action === "retain") retainHostAssets("dist", release, hosts);
-  else verifySite("dist", release);
+  const simulator = await prepareSimulator(approvedSimulator());
+  if (action === "build") await buildRelease("dist", release, simulator);
+  else if (action === "test") testRelease(release, simulator);
+  else {
+    if (action === "retain") retainHostAssets("dist", release, hosts);
+    else verifySite("dist", release);
+    verifySimulator("dist", simulator, true);
+  }
 }

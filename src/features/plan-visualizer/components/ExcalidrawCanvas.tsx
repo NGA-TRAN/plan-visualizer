@@ -7,6 +7,7 @@ import {
   Suspense,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
 } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -14,6 +15,10 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button, LoadingSpinner } from "@/shared/components";
 import { cn } from "@/shared/utils/cn";
 import type { ExcalidrawCanvasProps, ExcalidrawScene } from "../types";
+import {
+  calculateElementBounds,
+  CANVAS_OFFSETS,
+} from "../hooks/usePlanConverter";
 
 // Load the editor and its stylesheet only when a plan is visualized.
 const Excalidraw = lazy(() => import("./ExcalidrawEditor"));
@@ -120,8 +125,20 @@ export function ExcalidrawCanvas({
   // Use the scene prop directly from plan-viz conversion
   const scene = propScene;
   const elements = scene?.elements;
+  const bounds = useMemo(
+    () => elements && calculateElementBounds(elements),
+    [elements],
+  );
   const excalidrawAPIRef = useRef<ExcalidrawImperativeAPI | null>(null);
-  const fittedSceneRef = useRef<ExcalidrawScene | null>(null);
+  const fitted = useRef<{
+    scene: ExcalidrawScene;
+    width: number;
+    height: number;
+    manual: boolean;
+  } | null>(null);
+  function keepView() {
+    if (fitted.current) fitted.current.manual = true;
+  }
 
   // Generate a key based on scene content and theme to help React detect changes
   const sceneKey =
@@ -206,6 +223,9 @@ export function ExcalidrawCanvas({
 
   return (
     <div
+      onPointerDownCapture={keepView}
+      onWheelCapture={keepView}
+      onKeyDownCapture={keepView}
       className={cn(
         "rounded-lg border overflow-hidden planviz-excalidraw",
         "border-gray-200 dark:border-gray-700",
@@ -228,7 +248,7 @@ export function ExcalidrawCanvas({
             <Excalidraw
               excalidrawAPI={(api) => {
                 excalidrawAPIRef.current = api;
-                fittedSceneRef.current = null;
+                fitted.current = null;
                 // If API becomes available and we have a scene, update it immediately
                 if (scene && elements && elements.length > 0) {
                   const mergedScene = {
@@ -249,29 +269,49 @@ export function ExcalidrawCanvas({
                 }
               }}
               onChange={(_currentElements, appState) => {
-                // Initialization can restore the camera after the API is exposed.
-                // Fit only once the scene is loaded, and leave subsequent user
-                // zooming/panning alone until a new plan is visualized.
+                // Follow layout changes until the user takes control of the
+                // editor. Never refit an edited or manually positioned scene.
+                const { width, height } = appState;
+                const last = fitted.current;
                 if (
                   !fitToContent ||
                   appState.isLoading ||
-                  appState.width <= 0 ||
-                  appState.height <= 0 ||
-                  fittedSceneRef.current === scene
+                  width <= 0 ||
+                  height <= 0 ||
+                  (last?.scene === scene &&
+                    (last.manual ||
+                      (last.width === width && last.height === height)))
                 )
                   return;
                 const api = excalidrawAPIRef.current;
                 if (!api) return;
-                fittedSceneRef.current = scene;
+                const fit = { scene, width, height, manual: false };
+                fitted.current = fit;
                 requestAnimationFrame(() => {
                   if (
                     excalidrawAPIRef.current === api &&
-                    fittedSceneRef.current === scene
+                    fitted.current === fit &&
+                    !fit.manual
                   ) {
+                    // Excalidraw rounds down to 10% steps. For tall plans,
+                    // preserve the fit to 1% instead (e.g. 19% rather than 10%).
+                    const scale = bounds
+                      ? Math.min(
+                          width / Math.max(1, bounds.maxX - bounds.minX),
+                          (height -
+                            CANVAS_OFFSETS.top -
+                            CANVAS_OFFSETS.bottom) /
+                            Math.max(1, bounds.maxY - bounds.minY),
+                        )
+                      : 0;
                     api.scrollToContent(elements, {
                       fitToViewport: true,
                       viewportZoomFactor: 0.95,
-                      canvasOffsets: { top: 64, bottom: 48 },
+                      minZoom: Math.max(
+                        0.1,
+                        Math.min(1, Math.floor(scale * 95) / 100),
+                      ),
+                      canvasOffsets: CANVAS_OFFSETS,
                       animate: false,
                     });
                   }

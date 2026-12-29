@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { alpha } from "./query-mode";
+import { alpha, simulatorRevision } from "./query-mode";
 
 const plan = "FilterExec: id@0 > 10\n  DataSourceExec: partitions=4";
 
@@ -235,6 +235,35 @@ test("a direct offline query visit can still return to the cached Visualizer", a
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await page.getByRole("link", { name: "Plan Visualizer" }).click();
   await expect(page.locator("#plan-input")).toBeVisible();
+});
+
+test("a direct Simulator visit upgrades independently of an open Visualizer", async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  test.skip(!simulatorRevision, "Requires the optional Simulator");
+  const site = await deployment(baseURL!);
+  try {
+    await page.goto(site.url);
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.state === "activated",
+    );
+    await page.locator("#plan-input").fill(plan);
+    site.publish("assets/next/");
+    const fresh = await context.newPage();
+    await fresh.goto(site.url + "?tool=simulator");
+    await expect(fresh.locator("script[type=module]").first()).toHaveAttribute(
+      "src",
+      /assets\/next\/index-/,
+    );
+    await expect(
+      fresh.getByRole("combobox", { name: "Basic operators" }),
+    ).toHaveValue("datasource-exec");
+    await expect(page.locator("#plan-input")).toHaveValue(plan);
+  } finally {
+    site.close();
+  }
 });
 
 test("an expired query panel offers the latest build without losing the current editor", async ({

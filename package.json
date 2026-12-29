@@ -6,6 +6,12 @@
   "scripts": {
     "dev": "vite",
     "stage:query": "sh tools/stage-query.sh",
+    "stage:simulator": "node tools/stage-simulator.mjs",
+    "prepare:simulator": "node tools/prepare-lessons.mjs",
+    "build:simulator": "node tools/review-simulator.ts build",
+    "test:simulator": "node tools/review-simulator.ts test",
+    "preview:simulator": "GITHUB_PAGES=true vite preview --outDir build/simulator-review/site --host 127.0.0.1 --port 5204 --strictPort",
+    "dev:simulator": "GITHUB_PAGES=true LOCAL_QUERY_ENGINE=true LOCAL_SIMULATOR=true vite --host 127.0.0.1 --port 5203 --strictPort",
     "build": "tsc && vite build",
     "build:pages": "node tools/query-release.ts build",
     "preview": "tsc && vite build && vite preview",
