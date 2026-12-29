@@ -19,13 +19,16 @@ visualize the resulting DataFusion plan. SQL runs in the browser using
 Start online for the first query. Opening the Visualizer alone does not
 download the engine.
 
-**Plan Simulator (Alpha)** is a local preview of 12 Basic Operators.
-It requires a separate lesson bundle and is not enabled on the public site.
+**[Plan Simulator (Alpha)](https://nga-tran.github.io/plan-visualizer/?tool=simulator)**
+offers 12 Basic Operators from [plan-simulator](https://github.com/NGA-TRAN/plan-simulator).
 Choose an operator, then play or step through its example. Try **Fetch** in
 Sort to explore TopK, or combine **Skip** and **Fetch** in SortPreservingMergeExec
 to see how ordered OFFSET works. Switching tools pauses the lesson and keeps
 your position. Examples run in your browser and use illustrative timing.
-This preview does not simulate pasted plans or Query Engine results.
+Start online: lessons load when you open Simulator, and the DataFusion runtime
+loads only when a lesson needs it. **Simulator license** and **Simulator notices**
+are beside the build number. Lessons use built-in examples, not pasted plans or
+Query Engine results.
 
 Share links contain compressed plan text and display settings and need no backend or account. Manual diagram edits are saved through JSON export. Very large plans must be shared as text files.
 

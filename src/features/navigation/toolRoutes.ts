@@ -6,6 +6,7 @@ type Tool = {
   route: string;
   icon: string;
   packageName: string;
+  packageUrl?: string;
 };
 
 export const optionalTools: Tool[] = [];
@@ -24,7 +25,8 @@ if (__SIMULATOR_ENABLED__) {
     name: "Plan Simulator",
     route: "/?tool=simulator",
     icon: "play",
-    packageName: "plan-sim",
+    packageName: "plan-simulator",
+    packageUrl: "https://github.com/NGA-TRAN/plan-simulator",
   });
 }
 

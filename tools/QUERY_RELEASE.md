@@ -1,12 +1,13 @@
-# Query Engine Pages release
+# Query Engine and Plan Simulator Pages release
 
-Pages uses `npm run build:pages` to fetch a reviewed npm archive at build
-time. `npm run build` remains Visualizer only. The development preview in
+Pages uses `npm run build:pages` to fetch the reviewed Query Engine npm
+archive and Plan Simulator release assets at build time.
+`npm run build` remains Visualizer only. The development preview in
 `CONTRIBUTING.md` is never a source of release files.
 
 ## Local checks
 
-From the host root with Node 24.21.0 and all private query flags unset:
+From the host root with Node 24.21.0 and all local preview flags unset:
 
 ```sh
 volta run --node 24.21.0 npm ci
@@ -69,12 +70,31 @@ The downloader checks all approvals before any request and each digest before
 decompression. Only the four runtime files and the two `.txt` documents (NOTICE
 with a UTF-8 BOM) go to `dist/query-engine/<full-archive-sha256>/`.
 
+## Simulator Basic Operators
+
+`approvedSimulator()` in `simulator-release.ts` pins the source revision,
+distribution decision and bundle digest. Download only the five assets from
+`https://github.com/NGA-TRAN/plan-simulator/releases/download/operators-<revision>/`
+without credentials. To reproduce the digest, hash the 40-character revision
+as lowercase ASCII followed by the raw 32-byte SHA-256 of each file in order:
+`lessons.js`, `plan_sim_datafusion.js`, `plan_sim_datafusion_bg.wasm`,
+`LICENSE.txt`, `NOTICE.txt`. Compare the result with the reviewed release
+before changing either digest field.
+
+The host bundles `lessons.js` into the lazy Simulator panel with its own React.
+The runtime goes under `simulator/<digest>/datafusion/` and the two documents
+under `simulator/<digest>/`. The service worker precaches none of these.
+Keep additional approved bundles needed by the previous two deployments in
+`retained` (one per distinct non-active revision). To hide Simulator, set
+`active` to `null` and keep those bundles for open tabs. Disable Simulator
+before disabling Query Engine.
+
 ## Deployment sequence
 
 1. Pin the active approval and any additional runtimes from the **two previous
    successful deployments**, newest first. `null` means the slot requires
    no additional runtime: Visualizer only or the same pin as the current
-   build. Host-only updates need no pin changes. When changing or disabling
+   build. Advance the slots even for host-only updates. When changing or disabling
    the engine, explicitly retain the previous active hashes for their slots.
    Never advance on a failed build, reuse a version for new bytes, or
    recursively import previous output trees. Recheck continuing rights on

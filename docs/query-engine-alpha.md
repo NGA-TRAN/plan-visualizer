@@ -96,5 +96,6 @@ output is marked **Previous**.
 **Engine license** and **Engine notices** cover the SQL engine. The sidebar’s
 **Third-party notices** cover Plan Visualizer itself.
 
-Plans and aggregate metrics are not recordings of execution. This release
-does not include Simulator playback.
+Plans and aggregate metrics are not recordings of execution. Plan Simulator
+teaches individual operators with built-in examples; it does not replay
+Query Engine results.

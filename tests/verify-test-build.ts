@@ -58,7 +58,7 @@ export default async function verifyTestBuild(config: FullConfig) {
     const simulator =
       simulatorRevision && file !== "sw.js"
         ? /build\/simulator\/|src\/features\/simulator\/|\.map$|__SIMULATOR_BASE__/
-        : /SimulatorPanel|plan_sim_datafusion|build\/simulator\/|tool=simulator|Plan Simulator|plan-sim\b/;
+        : /SimulatorPanel|plan_sim_datafusion|build\/simulator\/|tool=simulator|Plan Simulator|plan-sim(?:ulator)?\b/;
     // Only verified runtimes can be retained for old tabs on rollback.
     if (release && file.startsWith("simulator/")) {
       assert.match(
