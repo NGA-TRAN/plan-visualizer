@@ -212,10 +212,10 @@ export function usePlanConverter(): UsePlanConverterReturn {
   };
 }
 
-/**
- * Calculate bounding box of all elements
- */
-function calculateElementBounds(
+// Space reserved for Excalidraw's top tool palette and bottom zoom controls.
+export const CANVAS_OFFSETS = { top: 64, bottom: 48 };
+
+export function calculateElementBounds(
   elements: readonly ExcalidrawElement[],
 ): { minX: number; maxX: number; minY: number; maxY: number } | null {
   if (!elements || elements.length === 0) return null;

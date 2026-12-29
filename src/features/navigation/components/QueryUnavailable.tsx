@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card } from "@/shared/components";
-import { QUERY_ROUTE } from "../queryRoute";
+import { QUERY_ROUTE } from "../toolRoutes";
 
 // This fallback must be available even when the optional panel never loads.
 export function QueryUnavailable({

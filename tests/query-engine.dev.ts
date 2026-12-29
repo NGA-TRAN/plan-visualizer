@@ -108,8 +108,14 @@ test("the shared header follows the active tool, not the contents of the editor"
   ).toHaveCount(0);
   await checkHeader("Query Engine", "plan-query-engine");
   await page.getByLabel("SQL draft").fill("SELECT 42 AS answer");
+  const expand = header.getByRole("button", { name: "Expand workspace" });
+  await expand.click();
+  await expect(header).toBeHidden();
+  await expect(page.getByLabel("SQL draft")).toHaveValue("SELECT 42 AS answer");
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await page.getByRole("button", { name: "Visualize plan" }).click();
+  await page.getByRole("button", { name: "Restore workspace" }).click();
+  await expect(expand).toBeFocused();
   await expect(
     page.getByRole("button", { name: "Back to query" }),
   ).toBeVisible();
@@ -120,8 +126,16 @@ test("the shared header follows the active tool, not the contents of the editor"
   await checkHeader("Plan Visualizer", "plan-viz");
   await expect(page.locator("#plan-input")).toHaveValue("unsaved plan");
   await page.getByRole("link", { name: title }).click();
-  for (const width of [1280, 1152, 1024, 896, 768, 375, 320]) {
+  // With the sidebar open, the header reaches 64rem and 72rem at 1280
+  // and 1408px. Check both sides of the layout and title-size changes.
+  for (const width of [
+    1408, 1407, 1280, 1279, 1152, 1024, 1023, 896, 768, 384, 383, 375, 320,
+  ]) {
     await page.setViewportSize({ width, height: 800 });
+    await expect(header.getByRole("heading")).toHaveAccessibleName(
+      `DataFusion ${title}`,
+    );
+    await expect(header.getByText("(Alpha)", { exact: true })).toBeInViewport();
     await expect
       .poll(
         () =>

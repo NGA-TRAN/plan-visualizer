@@ -5,9 +5,10 @@ import {
   useState,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
-  type CSSProperties,
 } from "react";
+import { ChevronDown, ChevronUp, GripHorizontal } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { Card } from "@/shared/components";
 import { useAppStore } from "@/store";
@@ -18,7 +19,6 @@ import { usePlanConverter } from "../hooks/usePlanConverter";
 import { useResizablePanels } from "../hooks/useResizablePanels";
 import { SAMPLE_PLANS, getSamplePlan } from "../data/samples";
 import { savePlanToStorage } from "@/features/offline/services/storageManager";
-import { cn } from "@/shared/utils/cn";
 import { readPlanFileAsText } from "../utils/readPlanFile";
 import { readSharedPlan } from "../utils/sharePlan";
 import {
@@ -231,95 +231,160 @@ export function PlanVisualizerPage({ sharedHash }: { sharedHash?: string }) {
     [cancelSharedLoad],
   );
 
-  // Resizable panels hook
-  const { containerRef, inputHeight, isDragging, handleMouseDown } =
-    useResizablePanels();
+  const split = useResizablePanels(
+    state.status === "error" || shareLinkError ? null : displayScene,
+    controlsHeight,
+  );
+  const inputPanel = useRef<HTMLDivElement>(null);
+  const dragOffset = useRef(0);
+  const compact = split.compact;
+
+  // When the diagram gets more space keep the plan, display controls and
+  // actions in view. "Edit input" brings the sample picker back into view.
+  useLayoutEffect(() => {
+    const panel = inputPanel.current;
+    if (!panel || split.collapsed || (split.manual && !compact)) return;
+    panel.scrollTop = compact ? panel.scrollHeight : 0;
+  }, [displayScene, compact, split.manual, split.collapsed]);
 
   return (
-    <div className="px-2 sm:px-0">
+    <div>
       <RefreshNotice draft={{ plan: inputText, settings: viewSettings }} />
       {/* Main Content - Resizable Layout */}
       <div
-        ref={containerRef}
-        className="flex flex-col gap-0 [--normal-input-min:450px] [--metrics-input-min:570px] sm:[--normal-input-min:390px] sm:[--metrics-input-min:470px] lg:[--normal-input-min:340px] lg:[--metrics-input-min:420px]"
-        style={
-          {
-            "--controls-extra-height": `${Math.max(0, controlsHeight - 32)}px`,
-            "--input-min-height":
-              viewSettings.display === "off"
-                ? "var(--normal-input-min)"
-                : "max(var(--metrics-input-min), calc(var(--normal-input-min) + var(--controls-extra-height) + 40px))",
-            height:
-              "max(calc(100vh - 64px), calc(var(--input-min-height) + 204px))",
-          } as CSSProperties
-        }
+        ref={split.containerRef}
+        className="flex h-[var(--workspace-height)] min-h-[352px] flex-col"
       >
         {/* Input Panel */}
         <div
-          style={{
-            height: `${inputHeight * 100}%`,
-            maxHeight: "80%",
-            minHeight: "var(--input-min-height)",
-          }}
-          className="flex-shrink-0"
+          id="plan-input-panel"
+          hidden={split.collapsed}
+          style={{ height: split.inputHeight }}
+          className="shrink-0"
         >
           <Card
             role="region"
             aria-label="Execution plan input"
-            className="p-3 sm:p-4 h-full overflow-y-auto"
+            className="h-full overflow-hidden p-3"
           >
-            {isLoadingSharedPlan && (
-              <p role="status" className="mb-2 text-sm text-gray-500">
-                Opening shared plan…
-              </p>
-            )}
-            <PlanInput
-              value={inputText}
-              onChange={handleInputChange}
-              onVisualize={handleVisualize}
-              error={
-                shareLinkError ??
-                (state.status === "error" ? state.errorMessage : null)
-              }
-              samples={SAMPLE_PLANS}
-              selectedSampleId={selectedSampleId}
-              onSelectSample={handleSelectSample}
-              loadedFileName={loadedFileName}
-              onUploadFile={handleUploadFile}
-              viewSettings={viewSettings}
-              onViewSettingsChange={handleViewSettingsChange}
-              onControlsHeightChange={setControlsHeight}
-              isLoading={state.status === "converting"}
-              metricReport={state.metricReport}
-              diagnostics={state.diagnostics}
-            />
+            <div ref={inputPanel} className="h-full overflow-y-auto">
+              {isLoadingSharedPlan && (
+                <p role="status" className="mb-2 text-sm text-gray-500">
+                  Opening shared plan…
+                </p>
+              )}
+              <PlanInput
+                compact={compact}
+                value={inputText}
+                onChange={handleInputChange}
+                onVisualize={handleVisualize}
+                error={
+                  shareLinkError ??
+                  (state.status === "error" ? state.errorMessage : null)
+                }
+                samples={SAMPLE_PLANS}
+                selectedSampleId={selectedSampleId}
+                onSelectSample={handleSelectSample}
+                loadedFileName={loadedFileName}
+                onUploadFile={handleUploadFile}
+                viewSettings={viewSettings}
+                onViewSettingsChange={handleViewSettingsChange}
+                onControlsHeightChange={setControlsHeight}
+                isLoading={state.status === "converting"}
+                metricReport={state.metricReport}
+                diagnostics={state.diagnostics}
+              />
+            </div>
           </Card>
         </div>
 
-        {/* Resizer Handle */}
         <div
-          className={cn(
-            "h-1 bg-gray-200 dark:bg-gray-700 cursor-row-resize hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors",
-            isDragging && "bg-primary-500",
+          className="flex shrink-0 items-center gap-3 text-xs text-gray-600 dark:text-gray-300"
+          style={{ height: split.dividerHeight }}
+        >
+          <button
+            type="button"
+            aria-controls="plan-input-panel"
+            aria-expanded={!split.collapsed}
+            className="inline-flex h-full items-center gap-1 hover:text-primary-600"
+            onClick={() => split.setCollapsed(!split.collapsed)}
+          >
+            {split.collapsed ? (
+              <ChevronDown size={16} />
+            ) : (
+              <ChevronUp size={16} />
+            )}
+            {split.collapsed ? "Show input" : "Hide input"}
+          </button>
+          {!split.collapsed && (
+            <>
+              <div
+                role="separator"
+                aria-label="Resize panels"
+                aria-orientation="horizontal"
+                aria-controls="plan-input-panel"
+                aria-valuemin={split.min}
+                aria-valuemax={split.max}
+                aria-valuenow={split.inputHeight}
+                aria-valuetext={`${split.inputHeight} pixels for input`}
+                title="Drag or use arrow keys to resize. Double-click for auto size."
+                tabIndex={0}
+                className="flex h-full min-w-8 flex-1 cursor-row-resize touch-none select-none items-center justify-center rounded text-gray-400 hover:text-primary-500 focus-visible:outline-primary-500 before:h-px before:flex-1 before:bg-gray-200 after:h-px after:flex-1 after:bg-gray-200 dark:before:bg-gray-700 dark:after:bg-gray-700"
+                onPointerDown={(event) => {
+                  if (!event.isPrimary || event.button !== 0) return;
+                  dragOffset.current = event.clientY - split.inputHeight;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={(event) => {
+                  if (event.currentTarget.hasPointerCapture(event.pointerId))
+                    split.resize(event.clientY - dragOffset.current);
+                }}
+                onDoubleClick={() => split.resize(null)}
+                onKeyDown={(event) => {
+                  const heights: Record<string, number> = {
+                    ArrowUp: split.inputHeight - 24,
+                    ArrowDown: split.inputHeight + 24,
+                    Home: split.min,
+                    End: split.max,
+                  };
+                  if (typeof heights[event.key] === "number") {
+                    event.preventDefault();
+                    split.resize(heights[event.key]);
+                  }
+                }}
+              >
+                <GripHorizontal className="mx-2" size={18} />
+              </div>
+              {compact && !split.manual ? (
+                <button
+                  className="h-full hover:text-primary-600"
+                  type="button"
+                  onClick={split.edit}
+                >
+                  Edit input
+                </button>
+              ) : (
+                <button
+                  className="h-full hover:text-primary-600 disabled:text-gray-400"
+                  type="button"
+                  disabled={!split.canReset}
+                  onClick={() => split.resize(null)}
+                >
+                  Auto size
+                </button>
+              )}
+            </>
           )}
-          onMouseDown={handleMouseDown}
-          aria-label="Resize panels"
-        />
+        </div>
 
         {/* Visualization Panel */}
-        <div
-          style={{
-            flex: 1,
-            minHeight: "200px",
-          }}
-          className="flex-shrink-0"
-        >
+        <div className="min-h-[200px] flex-1">
           <ExcalidrawCanvas scene={displayScene} theme={theme} fitToContent />
         </div>
       </div>
 
       {/* Help Text */}
-      <div className="text-xs text-gray-500 dark:text-gray-400 space-y-1">
+      <div className="mt-2 text-xs text-gray-500 dark:text-gray-400 space-y-1">
         <p>
           <strong>Tip:</strong> Paste your DataFusion EXPLAIN output or upload a
           plain-text plan file (.sql, .txt) or an encoded plan (.dump) into the

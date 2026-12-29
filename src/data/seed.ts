@@ -2,8 +2,8 @@
 // Generates navigation items for the sidebar
 
 import type { NavigationItem } from "@/types";
-import { QUERY_ENGINE_LABEL } from "@/features/navigation/components/QueryEngineLabel";
-import { QUERY_ROUTE } from "@/features/navigation/queryRoute";
+import { alphaLabel } from "@/features/navigation/components/AlphaToolLabel";
+import { optionalTools } from "@/features/navigation/toolRoutes";
 
 // =============================================================================
 // Navigation Items
@@ -18,12 +18,12 @@ export function generateNavigationItems(): NavigationItem[] {
       route: "/",
     },
   ];
-  if (__LOCAL_QUERY_ENGINE__) {
+  for (const tool of optionalTools) {
     items.push({
-      id: "nav-query",
-      label: QUERY_ENGINE_LABEL,
-      icon: "database",
-      route: QUERY_ROUTE,
+      id: `nav-${tool.id}`,
+      label: alphaLabel(tool.name),
+      icon: tool.icon,
+      route: tool.route,
     });
   }
   return items;

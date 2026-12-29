@@ -224,7 +224,7 @@ export function QueryPlan({
           available below.
         </p>
       ) : state.scene ? (
-        <div className="h-[calc(100dvh-17rem)] min-h-[340px]">
+        <div className="h-[calc(100dvh-17rem+var(--workspace-gain,0px))] min-h-[340px]">
           <ExcalidrawCanvas scene={state.scene} theme={theme} fitToContent />
         </div>
       ) : (

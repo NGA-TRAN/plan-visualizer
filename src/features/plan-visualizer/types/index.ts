@@ -60,6 +60,8 @@ export interface ConversionResult {
 
 /** Props for PlanInput component */
 export interface PlanInputProps {
+  /** Use a shorter editor and combine controls after fitting a tall diagram. */
+  compact?: boolean;
   /** Current input text value */
   value: string;
 

@@ -12,14 +12,15 @@ const base = process.env.GITHUB_PAGES === 'true' ? '/plan-visualizer/' : '/'
 
 // Give the browser the actual chunk URL so an explicit retry can use a
 // fresh module URL without duplicating the panel or reloading the editor.
-function queryPanelUrl(): Plugin {
-  const id = 'virtual:query-panel-url'
-  const source = 'src/features/query/QueryPanel.tsx'
+function panelUrl(tool: 'query' | 'simulator'): Plugin {
+  const id = `virtual:${tool}-panel-url`
+  const source = tool === 'query' ? 'src/features/query/QueryPanel.tsx' : 'src/features/simulator/SimulatorPanel.tsx'
+  const flag = tool === 'query' ? '__LOCAL_QUERY_ENGINE__' : '__SIMULATOR_ENABLED__'
   let mode: 'serve' | 'build' | undefined
   return {
-    name: 'query-panel-url',
+    name: `${tool}-panel-url`,
     configResolved(config) {
-      if (config.define?.__LOCAL_QUERY_ENGINE__ === true) mode = config.command
+      if (config.define?.[flag] === true) mode = config.command
     },
     resolveId(name) {
       if (name === id) return '\0' + id
@@ -40,19 +41,19 @@ function queryPanelUrl(): Plugin {
 
 // Serve only the prebuilt runtime files. Never copy them into public/ or
 // process them through Vite's module transforms, production build or PWA.
-function localEngine(): Plugin {
-  const files = new Set(runtime)
+function localRuntime(route: string, directory: string, names: string[]): Plugin {
+  const files = new Set(names)
   return {
-    name: 'local-query-engine',
+    name: `local-${route}`,
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use(`${base}query-engine`, (req, res) => {
+      server.middlewares.use(base + route, (req, res) => {
         const name = req.url?.split('?')[0].slice(1) ?? ''
         if (!files.has(name)) {
           res.writeHead(404).end()
           return
         }
-        const stream = createReadStream(path.join(__dirname, 'build/query-engine', name))
+        const stream = createReadStream(path.join(__dirname, 'build', directory, name))
         res.setHeader('Cache-Control', 'no-store')
         res.setHeader(
           'Content-Type',
@@ -72,7 +73,7 @@ function queryEnabled({ command, mode }: ConfigEnv) {
   return command === 'serve' && mode === 'development' && process.env.LOCAL_QUERY_ENGINE === 'true'
 }
 
-function queryConfig(env: ConfigEnv) {
+function queryConfig(env: ConfigEnv, simulator: boolean) {
   const preview =
     env.command === 'build' && process.env.QUERY_ALPHA_PREVIEW === 'true'
       ? loadQueryAssets(process.env.QUERY_ARCHIVE, process.env.QUERY_SHA256)
@@ -91,20 +92,49 @@ function queryConfig(env: ConfigEnv) {
       __QUERY_ENGINE_BASE__: JSON.stringify(base + (preview?.path ?? 'query-engine/')),
       __QUERY_DATAFUSION_VERSION__: JSON.stringify(dataFusionVersion),
     },
-    plugin: queryEnabled(env) ? localEngine() : plugin,
+    plugin: queryEnabled(env)
+      ? localRuntime('query-engine', simulator ? 'simulator/query-engine' : 'query-engine', runtime)
+      : plugin,
   }
 }
 
 export default defineConfig((env) => {
-  const query = queryConfig(env)
+  const simulator = queryEnabled(env) && process.env.LOCAL_SIMULATOR === 'true'
+  const query = queryConfig(env, simulator)
   return {
     base,
-    define: query.define,
+    // Vite compiles fs.deny before configResolved. Preserve the Vite 7 defaults
+    // when adding the private staging directory to non-Simulator dev servers.
+    server: {
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/build/simulator-review/**',
+        ...(!simulator ? ['**/build/simulator/**'] : [])] },
+    },
+    define: { ...query.define, __SIMULATOR_ENABLED__: simulator },
     plugins: [
       react(),
       notices(),
-      queryPanelUrl(),
+      panelUrl('query'),
+      panelUrl('simulator'),
       query.plugin,
+      simulator && localRuntime('datafusion', 'simulator', [
+        'plan_sim_datafusion.js',
+        'plan_sim_datafusion_bg.wasm',
+      ]),
+      simulator && {
+        name: 'private-lessons',
+        apply: 'serve',
+        resolveId(id, importer) {
+          if (id !== 'virtual:simulator-lessons') return
+          // A retry must bypass the browser's failed import for both modules.
+          const retry = importer?.match(/\?retry=\d+$/)?.[0] ?? ''
+          return path.resolve(__dirname, 'build/simulator/lessons.js') + retry
+        },
+        configResolved(config) {
+          if (!['127.0.0.1', 'localhost', '::1'].includes(String(config.server.host))) {
+            throw new Error('Serve private lessons on loopback only.')
+          }
+        },
+      },
       VitePWA({
         strategies: 'injectManifest',
         srcDir: 'src',
@@ -136,7 +166,7 @@ export default defineConfig((env) => {
         },
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
-          globIgnores: ['**/node_modules/**/*', '**/query-engine/**', '**/QueryPanel-*.js'],
+          globIgnores: ['**/node_modules/**/*', '**/query-engine/**', '**/QueryPanel-*.js', '**/simulator/**', '**/SimulatorPanel-*.js'],
         },
       }),
     ],

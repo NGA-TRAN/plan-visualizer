@@ -1,91 +1,111 @@
-// useResizablePanels Hook
-// Manages resizable panel layout with localStorage persistence
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ExcalidrawScene } from "../types";
+import { calculateElementBounds, CANVAS_OFFSETS } from "./usePlanConverter";
 
-import { useState, useCallback, useRef, useEffect } from "react";
-
-const DEFAULT_INPUT_HEIGHT = 0.4; // 40%
-const MIN_INPUT_HEIGHT = 0.2; // 20%
-const MAX_INPUT_HEIGHT = 0.8; // 80%
 const STORAGE_KEY = "plan-visualizer-panel-input-height";
+const DIVIDER = 32;
+const MIN_INPUT = 120;
+const MIN_DIAGRAM = 200;
 
-export interface UseResizablePanelsReturn {
-  /** Ref to attach to container element */
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  /** Input panel height ratio (0.0 to 1.0) */
-  inputHeight: number;
-  /** Whether user is currently dragging */
-  isDragging: boolean;
-  /** Mouse down handler for resizer handle */
-  handleMouseDown: (e: React.MouseEvent) => void;
+function savedSplit() {
+  try {
+    const ratio = Number(localStorage.getItem(STORAGE_KEY));
+    return ratio > 0 && ratio < 1 ? ratio : null;
+  } catch {
+    return null;
+  }
 }
 
-/**
- * Hook for managing resizable input/output panels.
- * Persists panel size preference to localStorage.
- */
-export function useResizablePanels(): UseResizablePanelsReturn {
+export function useResizablePanels(
+  scene: ExcalidrawScene | null,
+  controlsHeight: number,
+) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [inputHeight, setInputHeight] = useState(() => {
-    if (typeof window === "undefined") return DEFAULT_INPUT_HEIGHT;
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = parseFloat(saved);
-      // Validate saved value is within bounds
-      if (
-        !isNaN(parsed) &&
-        parsed >= MIN_INPUT_HEIGHT &&
-        parsed <= MAX_INPUT_HEIGHT
-      ) {
-        return parsed;
-      }
-    }
-    return DEFAULT_INPUT_HEIGHT;
+  const [manual, setManual] = useState(savedSplit);
+  const [collapsed, setCollapsed] = useState(false);
+  const [editing, setEditing] = useState<ExcalidrawScene | null>(null);
+  const [{ width, height, editorMin }, setSize] = useState({
+    width: 0,
+    height: 0,
+    editorMin: 0,
   });
-  const [isDragging, setIsDragging] = useState(false);
+  if (editing && editing !== scene) setEditing(null);
 
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
+  useLayoutEffect(() => {
+    const container = containerRef.current!;
+    const measure = () => {
+      if (container.clientHeight) {
+        setSize({
+          width: container.clientWidth,
+          height: container.clientHeight,
+          // The sample picker wraps at viewport breakpoints, independent
+          // of how much space the sidebar occupies.
+          editorMin:
+            window.innerWidth < 1024
+              ? 468
+              : window.innerWidth < 1280
+                ? 400
+                : 340,
+        });
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (!isDragging) return;
+  const available = Math.max(MIN_INPUT + MIN_DIAGRAM, height - DIVIDER);
+  const max = available - MIN_DIAGRAM;
+  const clamp = (value: number) =>
+    Math.min(max, Math.max(MIN_INPUT, Math.round(value)));
+  const editHeight = clamp(
+    Math.max(available * 0.4, editorMin + Math.max(0, controlsHeight - 32)),
+  );
 
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!containerRef.current) return;
+  // Size against the new diagram, not the input length (dumps can be encoded).
+  // Switch layouts only if fitting at one-third scale (or the width limit)
+  // would clip by more than a toolbar.
+  const bounds = useMemo(
+    () => scene && calculateElementBounds(scene.elements),
+    [scene],
+  );
+  const diagramHeight = bounds
+    ? (bounds.maxY - bounds.minY) *
+        Math.min(1 / 3, width / Math.max(1, bounds.maxX - bounds.minX)) +
+      CANVAS_OFFSETS.top +
+      CANVAS_OFFSETS.bottom
+    : 0;
+  const needsRoom = diagramHeight > available - editHeight + 48;
+  const compactHeight = clamp(width < 600 || controlsHeight > 36 ? 192 : 144);
+  const autoHeight =
+    needsRoom && !editing ? Math.min(editHeight, compactHeight) : editHeight;
+  const inputHeight = manual === null ? autoHeight : clamp(manual * available);
 
-      const containerRect = containerRef.current.getBoundingClientRect();
-      const containerHeight = containerRect.height;
-      const mouseY = e.clientY - containerRect.top;
-
-      let newHeight = mouseY / containerHeight;
-      // Clamp between min and max
-      newHeight = Math.max(
-        MIN_INPUT_HEIGHT,
-        Math.min(MAX_INPUT_HEIGHT, newHeight),
-      );
-
-      setInputHeight(newHeight);
-      localStorage.setItem(STORAGE_KEY, String(newHeight));
-    };
-
-    const handleMouseUp = () => {
-      setIsDragging(false);
-    };
-
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
-
-    return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [isDragging]);
+  function resize(pixels: number | null) {
+    const ratio = pixels === null ? null : clamp(pixels) / available;
+    setManual(ratio);
+    setEditing(null);
+    try {
+      if (ratio === null) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, String(ratio));
+    } catch {
+      // The in-memory split still works without browser storage.
+    }
+  }
 
   return {
     containerRef,
+    collapsed,
+    setCollapsed,
+    manual: manual !== null,
+    canReset: manual !== null || !!editing,
+    compact: inputHeight < editHeight && inputHeight <= compactHeight,
+    edit: () => setEditing(scene),
+    resize,
     inputHeight,
-    isDragging,
-    handleMouseDown,
+    min: MIN_INPUT,
+    max,
+    dividerHeight: DIVIDER,
   };
 }

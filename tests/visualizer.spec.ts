@@ -112,6 +112,84 @@ test.describe("startup budget", () => {
   });
 });
 
+test("tall plans get more space without overriding a manual zoom", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("./");
+  const input = page.getByRole("region", { name: "Execution plan input" });
+  const height = () => input.evaluate((el) => el.clientHeight);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.selectOption("#sample-single-node", "simple-filter");
+  await visualize(page);
+  const initial = await height();
+  await expect(button("Auto size")).toBeDisabled();
+
+  await page.selectOption("#sample-single-node", "tpch-q3");
+  const source = await page.locator("#plan-input").inputValue();
+  await visualize(page);
+  await expect(button("Edit input")).toBeVisible();
+  expect(await height()).toBeLessThan(initial - 100);
+  const zoom = async () => parseInt(await button("Reset zoom").innerText());
+  await expect.poll(zoom).toBeLessThan(30);
+  const fitted = await zoom();
+  expect(fitted).toBeGreaterThan(10);
+  await button("Hide input").click();
+  await expect(input).toBeHidden();
+  await expect.poll(zoom).toBeGreaterThan(fitted);
+  await button("Expand workspace").click();
+  await expect(button("Restore workspace")).toBeFocused();
+  await expect(page.getByRole("banner")).toBeHidden();
+  await page.locator(".excalidraw .main-menu-trigger").click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".excalidraw .dropdown-menu")).toBeHidden();
+  await expect(button("Restore workspace")).toBeVisible();
+  await button("Zoom in").click();
+  await expect.poll(zoom).toBeGreaterThan(25);
+  const manualZoom = await zoom();
+  await page.keyboard.press("Escape");
+  await expect(button("Expand workspace")).toBeFocused();
+  await button("Show input").click();
+  await button("Edit input").click();
+  await expect.poll(height).toBe(initial);
+  await expect(page.locator("#plan-input")).toHaveValue(source);
+  // Excalidraw hides its zoom toolbar when the full editor makes the
+  // canvas short. Read the zoom after returning to the larger canvas.
+  await button("Auto size").click();
+  await expect(button("Edit input")).toBeVisible();
+  await expect(button("Reset zoom")).toHaveText(`${manualZoom}%`);
+});
+
+test("the divider remembers manual sizing until auto size is restored", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("./");
+  const divider = page.getByRole("separator", { name: "Resize panels" });
+  const height = async () =>
+    Number(await divider.getAttribute("aria-valuenow"));
+  await page.selectOption("#sample-single-node", "tpch-q3");
+  const initial = await height();
+  const box = (await divider.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 64, {
+    steps: 4,
+  });
+  await page.mouse.up();
+  await expect.poll(height).toBe(initial - 64);
+  await divider.press("ArrowDown");
+  await expect.poll(height).toBe(initial - 40);
+  await visualize(page);
+  expect(await height()).toBe(initial - 40);
+  await page.reload();
+  await expect.poll(height).toBe(initial - 40);
+  await divider.dblclick();
+  await expect.poll(height).toBe(initial);
+  await expect(page.getByRole("button", { name: "Auto size" })).toBeDisabled();
+});
+
 test("renders all samples, uploaded files, dropped files and pasted text", async ({
   page,
 }) => {

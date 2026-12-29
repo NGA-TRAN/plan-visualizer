@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { ArrowLeft, Database, Play, RotateCcw, Square } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
-import { QUERY_ROUTE } from "@/features/navigation/queryRoute";
+import { QUERY_ROUTE } from "@/features/navigation/toolRoutes";
 import { Button, Card } from "@/shared/components";
 import { cn } from "@/shared/utils/cn";
 import type {
@@ -282,7 +282,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
         <Card
           role="region"
           aria-label="Query editor"
-          className="@container max-h-[calc(100dvh-11rem)] min-h-56 overflow-auto"
+          className="@container max-h-[calc(100dvh-11rem+var(--workspace-gain,0px))] min-h-56 overflow-auto"
         >
           <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-3 text-sm dark:border-gray-700">
             <Button

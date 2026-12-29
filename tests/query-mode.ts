@@ -11,3 +11,19 @@ if (release !== undefined) {
 }
 export const alpha = preview || (!!release && release !== "disabled");
 export const digest = preview ? process.env.QUERY_SHA256 : release;
+
+export const simulatorRevision = process.env.SIMULATOR_TEST_REVISION;
+export const simulatorReview = process.env.SIMULATOR_REVIEW;
+if (simulatorReview) {
+  assert(["without-notices", "with-notices"].includes(simulatorReview));
+  assert(simulatorRevision);
+}
+if (simulatorRevision) {
+  assert(alpha && !preview && process.env.LOCAL_SIMULATOR !== "true");
+  assert.match(simulatorRevision, /^[0-9a-f]{40}$/);
+}
+export const simulatorEnabled =
+  !!simulatorRevision || process.env.LOCAL_SIMULATOR === "true";
+export const testSite = simulatorReview
+  ? "build/simulator-review/site"
+  : "dist";

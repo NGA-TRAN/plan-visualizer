@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { gzipSync } from "node:zlib";
-import { alpha } from "./query-mode";
+import { alpha, simulatorEnabled } from "./query-mode";
 
 const local = process.env.LOCAL_QUERY_ENGINE === "true";
 const engineAsset =
   /\/query-engine\/|\/features\/query\/|QueryPanel|plan_query_engine|plan_\w+_datafusion|tpch-0\.001|\.arrow$|\/worker\.js$/i;
 
-test("Visualizer alone never fetches or caches the query engine", async ({
+test("Visualizer alone never fetches or caches optional tools", async ({
   context,
   page,
 }) => {
@@ -37,6 +37,9 @@ test("Visualizer alone never fetches or caches the query engine", async ({
   await expect(page.getByRole("link", { name: /Query Engine/ })).toHaveCount(
     local || alpha ? 1 : 0,
   );
+  await expect(page.getByRole("link", { name: /Plan Simulator/ })).toHaveCount(
+    simulatorEnabled ? 1 : 0,
+  );
   if (!local) {
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -61,7 +64,11 @@ test("Visualizer alone never fetches or caches the query engine", async ({
     expect(cached.some((path) => path.endsWith("/index.html"))).toBe(true);
   expect(workers).toEqual([]);
   expect(
-    [...requests, ...cached].filter((path) => engineAsset.test(path)),
+    [...requests, ...cached].filter(
+      (path) =>
+        engineAsset.test(path) ||
+        /SimulatorPanel-|\/simulator\/|\/datafusion\//.test(path),
+    ),
   ).toEqual([]);
   // Encoded plans already use the host's zstd decoder.
   expect(

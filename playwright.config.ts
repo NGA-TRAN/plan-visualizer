@@ -1,8 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
-import { alpha } from "./tests/query-mode";
+import {
+  alpha,
+  simulatorEnabled,
+  simulatorRevision,
+  testSite,
+} from "./tests/query-mode";
 
 const base = process.env.GITHUB_PAGES === "true" ? "/plan-visualizer/" : "/";
 const query = process.env.LOCAL_QUERY_ENGINE === "true";
+if (simulatorEnabled && !query && !simulatorRevision)
+  throw new Error("The local Simulator needs LOCAL_QUERY_ENGINE=true.");
 if (alpha && query)
   throw new Error("Choose either a development server or an alpha build.");
 
@@ -10,11 +17,19 @@ export default defineConfig({
   testDir: "./tests",
   ...(query
     ? {
-        testMatch: ["visualizer-isolation.spec.ts", "query-engine.dev.ts"],
+        testMatch: [
+          "visualizer-isolation.spec.ts",
+          "query-engine.dev.ts",
+          ...(simulatorEnabled ? ["simulator.dev.ts"] : []),
+        ],
       }
     : {
         globalSetup: "./tests/verify-test-build.ts",
-        testMatch: ["**/*.spec.ts", ...(alpha ? ["query-engine.dev.ts"] : [])],
+        testMatch: [
+          "**/*.spec.ts",
+          ...(alpha ? ["query-engine.dev.ts"] : []),
+          ...(simulatorRevision ? ["simulator.dev.ts"] : []),
+        ],
       }),
   fullyParallel: false,
   workers: 1,
@@ -33,7 +48,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
-    command: `node node_modules/vite/bin/vite.js ${query ? "" : "preview"} --host 127.0.0.1 --port 4177 --strictPort`,
+    command: `node node_modules/vite/bin/vite.js ${query ? "" : `preview --outDir ${testSite}`} --host 127.0.0.1 --port 4177 --strictPort`,
     url: `http://127.0.0.1:4177${base}`,
     reuseExistingServer: false,
     timeout: 30_000,
