@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { prioritizePeakHours } from "./bikeShare";
 import {
   loadEngine,
   type DatasetManifest,
   type Engine,
+  type OptimizerSetting,
   type QueryRequest,
   type QueryRun,
 } from "./engine";
@@ -10,6 +12,7 @@ import {
 export type Session = {
   engine: Engine;
   datasets: DatasetManifest[];
+  optimizerSettings?: OptimizerSetting[];
   initialDataset: DatasetManifest;
   initialSql: string;
 };
@@ -27,7 +30,10 @@ export function useQuerySession() {
       try {
         const runtime = await loadEngine(attempt);
         if (disposed) return;
-        const datasets = runtime.listDatasets();
+        const datasets = runtime.listDatasets().map(prioritizePeakHours);
+        // API v1 builds before alpha.3 have no catalog. Listing settings
+        // must not start a worker or fetch the WASM runtime.
+        const optimizerSettings = runtime.listOptimizerSettings?.();
         const initialDataset = datasets.find(
           ({ dataset }) =>
             dataset.id === "tiny-shop" && dataset.version === "1",
@@ -43,6 +49,7 @@ export function useQuerySession() {
         engine = runtime.createQueryEngine();
         setSession({
           engine,
+          optimizerSettings,
           datasets: [
             initialDataset,
             ...datasets.filter((item) => item !== initialDataset),

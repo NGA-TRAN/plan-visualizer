@@ -115,9 +115,16 @@ function unpack(input: Buffer) {
   return files;
 }
 
-// The same npm layout is used in both modes. Only the release path accepts
-// public packages, and only with an independently reviewed approval record.
-function readPackage(input: Buffer, expected: string, pin?: Approval) {
+// Release-format candidates can be verified locally without claiming rights
+// approval. Only verifyArchive checks approval for a Pages release.
+type Candidate = {
+  version: string;
+  sha256: string;
+  licenseSha256: string;
+  noticeSha256: string;
+};
+
+function readPackage(input: Buffer, expected: string, pin?: Candidate) {
   assert(input.length <= 64 * 1024 * 1024, "Archive too large");
   assert.equal(sha256(input), expected, "Archive digest mismatch");
   const files = unpack(input);
@@ -158,8 +165,8 @@ function readPackage(input: Buffer, expected: string, pin?: Approval) {
   const license = files.get("LICENSE")!;
   const notice = files.get("NOTICE")!;
   if (pin) {
-    assert.equal(sha256(license), pin.rights.licenseSha256, "LICENSE mismatch");
-    assert.equal(sha256(notice), pin.rights.noticeSha256, "NOTICE mismatch");
+    assert.equal(sha256(license), pin.licenseSha256, "LICENSE mismatch");
+    assert.equal(sha256(notice), pin.noticeSha256, "NOTICE mismatch");
   }
   assert(
     /Apache License\s+Version 2\.0/.test(text("LICENSE")),
@@ -205,7 +212,16 @@ export function verifyPreview(input: Buffer, expected: string) {
   return readPackage(input, expected);
 }
 
+export function verifyCandidate(input: Buffer, candidate: Candidate) {
+  return readPackage(input, candidate.sha256, candidate);
+}
+
 export function verifyArchive(pin: Approval, input: Buffer) {
   checkApproval(pin);
-  return readPackage(input, pin.sha256, pin).files;
+  return verifyCandidate(input, {
+    version: pin.version,
+    sha256: pin.sha256,
+    licenseSha256: pin.rights.licenseSha256,
+    noticeSha256: pin.rights.noticeSha256,
+  }).files;
 }

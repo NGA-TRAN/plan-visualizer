@@ -1,126 +1,151 @@
-import type { OptimizerSettings } from "./engine";
+import { useState } from "react";
+import type { OptimizerSetting } from "./engine";
+import type { parseOptimizer } from "./optimizer";
 
-const thresholds = [
-  ["hash_join_single_partition_threshold", "Build size (bytes)", 4194304],
-  ["hash_join_single_partition_threshold_rows", "Build size (rows)", 131072],
-  ["subset_repartition_threshold", "Minimum partitions for group-key reuse", 4],
-  ["preserve_file_partitions", "Minimum file partitions to preserve", 0],
-] as const;
-
-export const rangeOptimizer: OptimizerSettings = {
-  hash_join_single_partition_threshold: 0,
-  hash_join_single_partition_threshold_rows: 0,
-  subset_repartition_threshold: 0,
-  preserve_file_partitions: 1,
-  enable_round_robin_repartition: false,
+type Props = {
+  catalog: OptimizerSetting[];
+  rangeLayout: boolean;
+  text: string;
+  parsed: ReturnType<typeof parseOptimizer>;
+  onChange: (text: string) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 };
 
-export function sameOptimizer(
-  a: OptimizerSettings = {},
-  b: OptimizerSettings = {},
-) {
+function SettingsReference({ catalog }: { catalog: OptimizerSetting[] }) {
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const matches = catalog.filter(
+    ({ key, description }) =>
+      key.includes(term) || description.toLowerCase().includes(term),
+  );
   return (
-    thresholds.every(([key]) => a[key] === b[key]) &&
-    a.enable_round_robin_repartition === b.enable_round_robin_repartition
+    <details className="min-w-0 flex-1 [overflow-wrap:anywhere] open:basis-full">
+      <summary className="cursor-pointer">Supported settings</summary>
+      <p className="my-1">
+        DataFusion {__QUERY_DATAFUSION_VERSION__} defaults · {catalog.length}{" "}
+        settings
+      </p>
+      {catalog.length > 5 && (
+        <input
+          type="search"
+          className="input my-1 px-2 py-1 text-xs"
+          aria-label="Filter settings by name or description"
+          placeholder="Filter by name or description"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
+        />
+      )}
+      <ul
+        aria-label="Supported settings"
+        className="max-h-60 divide-y divide-gray-200 overflow-auto dark:divide-gray-700"
+      >
+        {matches.map((setting) => (
+          <li key={setting.key} className="py-1.5">
+            <code>
+              {setting.name} = {String(setting.default)}
+            </code>
+            <span className="ml-2 text-gray-600 dark:text-gray-300">
+              {setting.type === "boolean"
+                ? "boolean"
+                : `integer · ${setting.constraints.min} to ${setting.constraints.max}`}
+            </span>
+            {setting.description && (
+              <p className="mt-1 text-gray-600 dark:text-gray-300">
+                {setting.description}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!matches.length && <p>No matching settings.</p>}
+    </details>
   );
 }
 
-type Props = {
-  values: OptimizerSettings;
-  onChange: (optimizer: OptimizerSettings) => void;
-};
-
-export function OptimizerOptions({ values, onChange }: Props) {
-  const count = Object.values(values).filter(
-    (value) => value !== undefined,
-  ).length;
+export function OptimizerOptions({
+  catalog,
+  rangeLayout,
+  text,
+  parsed: { values, error },
+  onChange,
+  open,
+  onOpenChange,
+}: Props) {
+  const count = Object.keys(values).length;
   return (
-    <details className="rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700">
+    <details
+      open={open}
+      onToggle={(event) => {
+        if (open !== event.currentTarget.open)
+          onOpenChange(event.currentTarget.open);
+      }}
+      className="rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700"
+    >
       <summary className="cursor-pointer font-medium">
         DataFusion optimizer ·{" "}
-        {count
-          ? `${count} ${count === 1 ? "override" : "overrides"}`
-          : "defaults"}
-      </summary>
-      <div className="mt-3 space-y-2">
-        <p>
-          Names below follow <code>datafusion.optimizer.</code> Blank values use
-          the {__QUERY_DATAFUSION_VERSION__} defaults shown.
-        </p>
-        {thresholds.map(([key, label, fallback]) => (
-          <label
-            key={key}
-            className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2"
-          >
-            <span>
-              {label}
-              <code className="block text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
-                {key}
-              </code>
-            </span>
-            <input
-              className="input px-2 py-1"
-              aria-label={key}
-              type="number"
-              min="0"
-              max="4294967295"
-              step="1"
-              value={values[key] ?? ""}
-              placeholder={String(fallback)}
-              onChange={(e) =>
-                onChange({
-                  ...values,
-                  [key]:
-                    e.target.value === "" ? undefined : e.target.valueAsNumber,
-                })
-              }
-            />
-          </label>
-        ))}
-        <label className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2">
-          <span>
-            Round-robin repartition
-            <code className="block text-gray-600 [overflow-wrap:anywhere] dark:text-gray-300">
-              enable_round_robin_repartition
-            </code>
+        {error ? (
+          <span className="text-red-700 dark:text-red-300">
+            Invalid settings
           </span>
-          <select
-            aria-label="enable_round_robin_repartition"
-            className="input px-1 py-1"
-            value={values.enable_round_robin_repartition?.toString() ?? ""}
-            onChange={(e) =>
-              onChange({
-                ...values,
-                enable_round_robin_repartition:
-                  e.target.value === "" ? undefined : e.target.value === "true",
-              })
-            }
+        ) : count ? (
+          `${count} ${count === 1 ? "override" : "overrides"}`
+        ) : (
+          "defaults"
+        )}
+      </summary>
+      <div className="mt-2 space-y-1.5">
+        <p id="optimizer-help" className="text-gray-600 dark:text-gray-300">
+          One <code>name = value</code> per line. The{" "}
+          <code>datafusion.optimizer.</code> prefix is optional. Leave blank for
+          defaults.
+        </p>
+        <textarea
+          className="input block resize-y bg-gray-50 px-2 py-1.5 font-mono text-xs leading-5 dark:bg-gray-900"
+          aria-label="Optimizer settings"
+          aria-invalid={!!error}
+          aria-describedby={
+            error ? "optimizer-help optimizer-error" : "optimizer-help"
+          }
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          rows={Math.min(6, Math.max(2, text.split("\n").length))}
+          placeholder="name = value"
+          value={text}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        {error ? (
+          <p
+            id="optimizer-error"
+            role="alert"
+            className="text-red-700 [overflow-wrap:anywhere] dark:text-red-300"
           >
-            <option value="">Auto (true)</option>
-            <option value="true">true</option>
-            <option value="false">false</option>
-          </select>
-        </label>
-        <div className="flex flex-wrap gap-3">
+            {error}
+          </p>
+        ) : (
+          rangeLayout &&
+          values.hash_join_single_partition_threshold === 0 && (
+            <p className="text-gray-700 dark:text-gray-200">
+              With sorted station ranges, a zero byte threshold lets the peak
+              hour join use matching partitions instead of collecting stations
+              into one.
+            </p>
+          )
+        )}
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <SettingsReference catalog={catalog} />
           <button
             type="button"
             className="underline"
-            onClick={() => onChange(rangeOptimizer)}
-          >
-            Range settings
-          </button>
-          <button
-            type="button"
-            className="underline"
-            onClick={() => onChange({})}
+            onClick={() => onChange("")}
           >
             DataFusion defaults
           </button>
         </div>
-        <p>
-          Settings affect planning, not the input layout. Use Explain to check
-          what DataFusion chose.
-        </p>
       </div>
     </details>
   );

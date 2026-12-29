@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { alpha, digest } from "./query-mode";
+import { alpha, digest, release } from "./query-mode";
 
 const sql = "SELECT id, amount FROM orders WHERE id = 101";
 const title = "Query Engine (Alpha)";
@@ -403,10 +403,20 @@ test("Bike share runs separately from Tiny shop without external data", async ({
   expect(names).toEqual(["Tiny shop", "Bike share"]);
   await dataset.selectOption("bike-share");
   await expect(batch).toHaveValue("1024");
-  const queries = await preset.locator("option:enabled").allTextContents();
-  expect(queries).toHaveLength(5);
-  for (const label of queries) {
-    await preset.selectOption({ label });
+  const queries = await preset
+    .locator("option:enabled")
+    .evaluateAll((options) =>
+      options.map((option) => option.getAttribute("value")),
+    );
+  expect(queries).toEqual([
+    "hourly-peak",
+    "hourly-peak-join",
+    "neighborhood-passes",
+    "station-activity",
+    "long-mornings",
+  ]);
+  for (const id of queries) {
+    await preset.selectOption(id);
     const query = await draft.inputValue();
     await page.getByRole("button", { name: "Run", exact: true }).click();
     await expect(page.getByText(/Previous/)).toHaveCount(0);
@@ -491,15 +501,28 @@ test("Bike share exposes both layouts above the draft and lets users override a 
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto("./?tool=query");
   const dataset = page.getByLabel("Dataset");
-  const layout = page.getByRole("radiogroup", { name: "Input layout" });
-  const original = layout.getByRole("radio", { name: "Original batches" });
+  const layout = page.getByRole("radiogroup", { name: "Data layout" });
+  const mixed = layout.getByRole("radio", {
+    name: "2 mixed-station partitions",
+  });
   const ranges = layout.getByRole("radio", { name: "4 sorted station ranges" });
   const draft = page.getByLabel("SQL draft");
   const sample = page.getByLabel("Sample query");
   await expect(dataset).toHaveValue("tiny-shop");
   await expect(layout).toHaveCount(0);
   await dataset.selectOption("bike-share");
-  await expect(original).toBeChecked();
+  await expect(sample).toHaveValue("hourly-peak");
+  await expect(ranges).toBeChecked();
+  await expect(page.getByLabel("Target partitions")).toHaveValue("4");
+  await expect(page.getByLabel("Optimizer settings")).toHaveValue("");
+  const peakSql = await draft.inputValue();
+  await mixed.check();
+  await expect(draft).toHaveValue(peakSql);
+  await expect(sample).toHaveValue("hourly-peak");
+  await expect(mixed).toBeChecked();
+  await expect(layout).toHaveAccessibleDescription(
+    /no declared partition key or sort order/i,
+  );
   await expect(ranges).toBeInViewport();
   expect((await layout.boundingBox())!.y).toBeLessThan(
     (await draft.boundingBox())!.y,
@@ -509,22 +532,37 @@ test("Bike share exposes both layouts above the draft and lets users override a 
     0,
   );
 
-  await sample.selectOption("hourly-peak");
+  await sample.selectOption("hourly-peak-join");
   await expect(ranges).toBeChecked();
+  await expect(layout).toHaveAccessibleDescription(
+    /sorted by station ID, then start hour/,
+  );
   const sampleSql = await draft.inputValue();
-  await original.check();
+  await mixed.check();
   await expect(draft).toHaveValue(sampleSql);
-  await expect(sample).toHaveValue("hourly-peak");
+  await expect(sample).toHaveValue("hourly-peak-join");
   const restore = page.getByRole("button", { name: "Restore sample settings" });
   await expect(restore).toBeVisible();
   await expect(page.getByLabel("Target partitions")).toHaveValue("4");
   await expect(
-    page.getByText(/DataFusion optimizer.*5 overrides/),
+    page.getByText(/DataFusion optimizer.*1 override/),
   ).toBeVisible();
+  await expect(page.getByLabel("Optimizer settings")).toHaveValue(
+    "hash_join_single_partition_threshold = 0",
+  );
+  await page.getByText("Supported settings", { exact: true }).click();
+  await expect(
+    page.getByText("hash_join_single_partition_threshold = 4194304", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(await editor.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
 
   await draft.fill("SELECT * FROM rides");
   await expect(restore).toHaveCount(0);
-  await original.press("ArrowRight");
+  await mixed.press("ArrowRight");
   await expect(ranges).toBeChecked();
   await expect(draft).toHaveValue("SELECT * FROM rides");
   await dataset.selectOption("tiny-shop");
@@ -537,75 +575,349 @@ test("Bike share sample settings depend on the selected sample, not the previous
   await page.goto("./?tool=query");
   await page.getByLabel("Dataset").selectOption("bike-share");
   const sample = page.getByLabel("Sample query");
-  const original = page.getByRole("radio", { name: "Original batches" });
+  const mixed = page.getByRole("radio", { name: "2 mixed-station partitions" });
   const ranges = page.getByRole("radio", { name: "4 sorted station ranges" });
   const target = page.getByLabel("Target partitions");
   const restore = page.getByRole("button", { name: "Restore sample settings" });
-  const threshold = page.getByLabel("subset_repartition_threshold");
+  const settings = page.getByLabel("Optimizer settings");
+  const joinOverride = "hash_join_single_partition_threshold = 0";
   const draft = page.getByLabel("SQL draft");
-  await page.getByText(/DataFusion optimizer/).click();
+  const summary = page.getByText(/DataFusion optimizer/);
+  await summary.click();
   await page.getByLabel("Batch size").fill("256");
   await page.getByLabel("Preview rows").fill("12");
   await expect(restore).toHaveCount(0);
-  await ranges.check();
+  await expect(ranges).toBeChecked();
   await target.fill("8");
-  await threshold.fill("7");
+  await settings.fill("subset_repartition_threshold = 7");
   await sample.selectOption("station-activity");
-  await expect(original).toBeChecked();
+  await expect(mixed).toBeChecked();
   await expect(target).toHaveValue("2");
-  await expect(threshold).toHaveValue("");
+  await expect(settings).toHaveValue("");
   await expect(restore).toHaveCount(0);
 
   await target.fill("6");
   await restore.click();
   await expect(target).toHaveValue("2");
+  await sample.selectOption("hourly-peak");
+  await expect(ranges).toBeChecked();
+  await expect(target).toHaveValue("4");
+  await expect(summary).toContainText("defaults");
+  await expect(settings).toBeHidden();
   await sample.selectOption("hourly-peak-join");
   const sampleSql = await draft.inputValue();
-  await threshold.fill("3");
+  await expect(settings).toBeVisible();
+  await expect(settings).toHaveValue(joinOverride);
+  await expect(summary).toContainText("1 override");
+  await settings.fill(`  datafusion.optimizer.${joinOverride} \n`);
+  await expect(restore).toHaveCount(0);
+  await settings.fill(`${joinOverride}\nsubset_repartition_threshold = 3`);
+  await expect(summary).toContainText("2 overrides");
   await expect(restore).toBeVisible();
-  await original.check();
+  await summary.click();
+  await expect(settings).toBeHidden();
+  await mixed.check();
   await target.fill("3");
   await restore.click();
   await expect(restore).toHaveCount(0);
   await expect(ranges).toBeChecked();
   await expect(target).toHaveValue("4");
-  await expect(threshold).toHaveValue("0");
+  await expect(settings).toBeVisible();
+  await expect(settings).toHaveValue(joinOverride);
+  await expect(summary).toContainText("1 override");
   await expect(page.getByLabel("Batch size")).toHaveValue("256");
   await expect(page.getByLabel("Preview rows")).toHaveValue("12");
   await expect(draft).toHaveValue(sampleSql);
+  await settings.fill("");
+  await expect(settings).toBeFocused();
+  await expect(summary).toContainText("defaults");
   await draft.fill("SELECT COUNT(*) FROM rides");
   await sample.selectOption("long-mornings");
-  await expect(original).toBeChecked();
+  await expect(mixed).toBeChecked();
   await expect(target).toHaveValue("2");
   await expect(page.getByText(/DataFusion optimizer.*defaults/)).toBeVisible();
 });
 
-test("results and diagrams retain the submitted layout until the next run", async ({
+test("optimizer text validates each line before running and preserves the draft", async ({
   page,
 }) => {
   await page.goto("./?tool=query");
+  const dataset = page.getByLabel("Dataset");
+  await dataset.selectOption("bike-share");
+  await page.getByText(/DataFusion optimizer/).click();
+  const editor = page.getByLabel("Optimizer settings");
+  const run = page.getByRole("button", { name: "Run", exact: true });
+  const error = page.getByRole("alert");
+  for (const [line, message] of [
+    ["subset_repartition_threshold", "Expected one name = value"],
+    ["unknown_flag = 2", "Unsupported setting"],
+    ["datafusion.optimizer.preserve_file_partitions = 3", "Duplicate setting"],
+    ["enable_round_robin_repartition = 1", "must be true or false"],
+    ["subset_repartition_threshold = 1.5", "must be a whole number"],
+    [
+      "hash_join_single_partition_threshold_rows = -1",
+      "must be a whole number",
+    ],
+    ["subset_repartition_threshold = 4294967296", "must be a whole number"],
+  ]) {
+    await editor.fill(`preserve_file_partitions = 0\n\n${line}`);
+    await expect(error).toContainText("Line 3:");
+    await expect(error).toContainText(message);
+    await expect(editor).toHaveAttribute("aria-invalid", "true");
+    await expect(run).toBeDisabled();
+  }
+  for (const name of ["Explain", "Explain Analyze"]) {
+    await expect(
+      page.getByRole("button", { name, exact: true }),
+    ).toBeDisabled();
+  }
+  await editor.press("Control+Enter");
+  await page.getByLabel("SQL draft").press("Control+Enter");
+  await expect(page.getByRole("table", { name: "Query results" })).toHaveCount(
+    0,
+  );
+  await dataset.selectOption("tiny-shop");
+  await expect(run).toBeEnabled();
+  await expect(editor).toBeHidden();
+  await dataset.selectOption("bike-share");
+  await expect(error).toContainText("Line 3:");
+  await expect(editor).toHaveValue(/4294967296/);
+  await page.getByRole("button", { name: "DataFusion defaults" }).click();
+  await expect(editor).toHaveValue("");
+  await expect(error).toHaveCount(0);
+  await expect(run).toBeEnabled();
+});
+
+test("the optimizer reference and editor follow the loaded engine's catalog", async ({
+  page,
+}) => {
+  await page.goto("./?tool=query");
+  const dataset = page.getByLabel("Dataset");
+  await expect(dataset).toHaveValue("tiny-shop");
+  type Setting = {
+    name: string;
+    key: string;
+    description: string;
+    type: "boolean" | "integer";
+    default: number | boolean;
+    constraints: { min?: number; max?: number };
+  };
+  const catalog: Setting[] | undefined = await page.evaluate(
+    async (url) => (await import(url)).listOptimizerSettings?.(),
+    new URL(`${runtime}index.js`, page.url()).href,
+  );
+  const editor = page.getByLabel("Optimizer settings");
+  if (!catalog) {
+    expect(
+      release,
+      "The pinned engine must export listOptimizerSettings",
+    ).toBeUndefined();
+    await expect(editor).toHaveCount(0);
+    await dataset.selectOption("bike-share");
+  }
+  await page.getByText(/DataFusion optimizer/).click();
+  await page.getByText("Supported settings", { exact: true }).click();
+  const list = page.getByRole("list", { name: "Supported settings" });
+  await expect(list.getByRole("listitem")).toHaveCount(catalog?.length ?? 5);
+  if (!catalog) {
+    await editor.fill("prefer_hash_join = false");
+    await expect(page.getByRole("alert")).toContainText("Unsupported setting");
+    return;
+  }
+
+  expect(new Set(catalog.map((s) => s.name)).size).toBe(35);
+  expect(catalog.filter((s) => s.type === "boolean")).toHaveLength(27);
+  expect(catalog.filter((s) => s.type === "integer")).toHaveLength(8);
+  await expect(list.locator("code")).toHaveText(
+    catalog.map((s) => `${s.name} = ${s.default}`),
+  );
+  await expect(list.locator("p")).toHaveText(catalog.map((s) => s.description));
+  await expect(list.locator("span")).toHaveText(
+    catalog.map((s) =>
+      s.type === "boolean"
+        ? "boolean"
+        : `integer · ${s.constraints.min} to ${s.constraints.max}`,
+    ),
+  );
+  const filter = page.getByRole("searchbox", { name: /Filter settings/ });
+  await filter.fill("datafusion.optimizer.prefer_hash_join");
+  await expect(list.locator("code")).toHaveText(["prefer_hash_join = true"]);
+  await page.getByText("Supported settings", { exact: true }).click();
+  const run = page.getByRole("button", { name: "Run", exact: true });
+  for (const s of catalog) {
+    expect(s.key).toBe(`datafusion.optimizer.${s.name}`);
+    expect(s.description.trim()).not.toBe("");
+    expect(typeof s.default).toBe(s.type === "boolean" ? "boolean" : "number");
+    if (s.type === "boolean") {
+      expect(s.constraints).toEqual({});
+    } else {
+      const max =
+        s.name === "max_passes"
+          ? 64
+          : s.name === "default_filter_selectivity"
+            ? 100
+            : 4294967295;
+      expect(s.constraints).toEqual({ min: 0, max });
+      for (const value of [0, max]) {
+        await editor.fill(`${s.key} = ${value}`);
+        await expect(run).toBeEnabled();
+      }
+    }
+    for (const value of s.type === "boolean"
+      ? ["1"]
+      : ["-1", "0.5", String(Number(s.constraints.max) + 1)]) {
+      await editor.fill(`${s.name} = ${value}`);
+      await expect(page.getByRole("alert")).toContainText(s.name);
+      await expect(run).toBeDisabled();
+    }
+  }
+  expect(page.workers()).toHaveLength(0);
+  // Ask DataFusion for effective values, not just the host's request echo.
+  await page
+    .getByLabel("SQL draft")
+    .fill(
+      "SELECT name, value FROM information_schema.df_settings WHERE name LIKE 'datafusion.optimizer.%'",
+    );
+  await page.getByLabel("Preview rows").fill("100");
+  const rows = page
+    .getByRole("table", { name: "Query results" })
+    .locator("tbody tr");
+  for (const override of [false, true]) {
+    const entries = catalog.map((s) => {
+      // Keep optimizer passes enabled while exercising every override together.
+      const changed =
+        s.type === "boolean" ? !s.default : s.default === 1 ? 2 : 1;
+      return [s.key, String(override ? changed : s.default)];
+    });
+    await editor.fill(
+      override ? entries.map((pair) => pair.join(" = ")).join("\n") : "",
+    );
+    await run.click();
+    await expect(
+      page.getByRole("heading", { name: "Results", exact: true }),
+    ).toBeVisible();
+    await expect(rows.first()).toBeVisible();
+    const values = await rows.evaluateAll((trs) =>
+      Object.fromEntries(
+        trs.map((tr) => Array.from(tr.children, (td) => td.textContent)),
+      ),
+    );
+    expect(values).toMatchObject(Object.fromEntries(entries));
+  }
+});
+
+test("Tiny shop joins honor optimizer overrides across all actions and dataset switches", async ({
+  page,
+}) => {
+  await page.goto("./?tool=query");
+  const dataset = page.getByLabel("Dataset");
+  await expect(dataset).toHaveValue("tiny-shop");
+  const editor = page.getByLabel("Optimizer settings");
+  if (!(await editor.count())) {
+    expect(
+      release,
+      "Tiny shop must expose the pinned optimizer catalog",
+    ).toBeUndefined();
+    await expect(page.getByText(/DataFusion optimizer/)).toHaveCount(0);
+    return;
+  }
+  await page.getByLabel("Target partitions").fill("4");
+  await page.getByText(/DataFusion optimizer/).click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const physical = page.locator("pre:visible").first();
+  for (const join of ["HashJoinExec", "SortMergeJoinExec"]) {
+    if (join === "SortMergeJoinExec") {
+      await editor.fill("default_filter_selectivity = 101");
+      await expect(page.getByRole("alert")).toContainText("0 to 100");
+      await expect(button("Run")).toBeDisabled();
+      await editor.fill("prefer_hash_join = false");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    }
+    await button("Run").click();
+    await expect(
+      page.getByRole("table", { name: "Query results" }).getByRole("cell"),
+    ).toHaveText(["pro", "5", "220", "free", "3", "55"]);
+    await button("Visualize plan").click();
+    await expect(physical).toContainText(join);
+    await expect(
+      page.locator(".excalidraw:visible canvas").first(),
+    ).toBeVisible();
+    await button("Back to query").click();
+    await expect(editor).toHaveValue(
+      join === "HashJoinExec" ? "" : "prefer_hash_join = false",
+    );
+    await button("Explain").click();
+    await expect(
+      page.getByRole("heading", { name: "Logical plan" }),
+    ).toBeVisible();
+    await expect(physical).toContainText(join);
+    await button("Explain Analyze").click();
+    await expect(physical).toContainText(
+      new RegExp(`${join}.*metrics=\\[.*output_rows=8\\b`),
+    );
+  }
+  await dataset.selectOption("bike-share");
+  await page.getByLabel("Sample query").selectOption("hourly-peak-join");
+  await expect(editor).toHaveValue("hash_join_single_partition_threshold = 0");
+  await dataset.selectOption("tiny-shop");
+  await expect(editor).toBeVisible();
+  await expect(editor).toHaveValue("prefer_hash_join = false");
+  await expect(page.getByLabel("Target partitions")).toHaveValue("4");
+  await page.reload();
+  await expect(editor).toHaveValue("");
+  await expect(page.getByLabel("Target partitions")).toHaveValue("2");
+  expect(page.workers()).toHaveLength(0);
+});
+
+test("results and diagrams retain submitted layout and optimizer settings until the next run", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("./?tool=query");
   await page.getByLabel("Dataset").selectOption("bike-share");
-  await page.getByLabel("Sample query").selectOption("hourly-peak");
-  const original = "Input layout: Original batches";
-  const ranges = "Input layout: 4 sorted station ranges";
-  const output = page.getByRole("status").filter({ hasText: "Input layout:" });
+  await page.getByLabel("Sample query").selectOption("hourly-peak-join");
+  const mixed = "Data layout: 2 mixed-station partitions";
+  const ranges = "Data layout: 4 sorted station ranges";
+  const output = page.getByRole("status").filter({ hasText: "Data layout:" });
+  const override = "hash_join_single_partition_threshold = 0";
+  await expect(
+    page.getByRole("button", { name: "Run", exact: true }),
+  ).toBeInViewport();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(output).toContainText(ranges);
-  await page.getByRole("radio", { name: "Original batches" }).check();
+  await expect(output).toContainText(override);
+  await page.getByRole("radio", { name: "2 mixed-station partitions" }).check();
+  await page.getByRole("button", { name: "DataFusion defaults" }).click();
+  await page.getByLabel("Target partitions").fill("2");
   await expect(output).toContainText("Previous");
   await expect(output).toContainText(ranges);
+  await expect(output).toContainText("Target partitions: 4");
+  await expect(output).toContainText(override);
+  await page.getByRole("button", { name: "Visualize plan" }).click();
+  await expect(
+    page.getByText(override, { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back to query" }).click();
   await page.getByRole("button", { name: "Explain", exact: true }).click();
-  await expect(output).toContainText(original);
+  await expect(output).toContainText(mixed);
+  await expect(output).toContainText("Optimizer: defaults");
   await page.getByRole("button", { name: "Restore sample settings" }).click();
   await expect(output).toContainText("Previous");
-  await expect(output).toContainText(original);
+  await expect(output).toContainText(mixed);
   await page.getByRole("button", { name: "Visualize plan" }).click();
   await expect(
     page.getByRole("heading", { name: /Previous.*Physical plan/ }),
-  ).toContainText(original);
+  ).toContainText(mixed);
+  await expect(
+    page
+      .getByText("Optimizer: defaults", { exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Back to query" }).click();
   await page.getByRole("button", { name: "Explain Analyze" }).click();
   await expect(output).toContainText(ranges);
+  await expect(output).toContainText(override);
   await expect(output).not.toContainText("Previous");
 });
 
@@ -615,7 +927,10 @@ test("catalog shows input partitions and per-partition order independent of targ
   await page.goto("./?tool=query");
   await page.getByLabel("Dataset").selectOption("bike-share");
   const schema = page.getByRole("complementary", { name: "Schema" });
-  const layout = page.getByRole("radiogroup", { name: "Input layout" });
+  const layout = page.getByRole("radiogroup", { name: "Data layout" });
+  await layout
+    .getByRole("radio", { name: "2 mixed-station partitions" })
+    .check();
   await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
   await expect(schema.locator("details[open]")).toHaveCount(0);
   await schema.getByText("Relationships (3)").click();
@@ -654,7 +969,9 @@ test("catalog shows input partitions and per-partition order independent of targ
   await schema.getByText("stations", { exact: true }).click();
   await expect(schema.getByText("Range partitioned by id")).toBeVisible();
   await expect(schema.getByText("id ASC", { exact: true })).toBeVisible();
-  await layout.getByRole("radio", { name: "Original batches" }).check();
+  await layout
+    .getByRole("radio", { name: "2 mixed-station partitions" })
+    .check();
   await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
   await expect(schema.getByText("24 rows · 1 partition")).toBeVisible();
   await expect(
@@ -670,10 +987,10 @@ test("range samples use declared order; changing settings or layout changes the 
   await page.goto("./?tool=query");
   await page.getByLabel("Dataset").selectOption("bike-share");
   await page.getByText("rides", { exact: true }).click();
-  const layout = page.getByRole("radiogroup", { name: "Input layout" });
+  const layout = page.getByRole("radiogroup", { name: "Data layout" });
   const preset = page.getByLabel("Sample query");
   await expect(preset).toHaveAccessibleDescription(
-    /input layout, target partitions and optimizer options/,
+    /data layout, target partitions and optimizer options/,
   );
   const explain = page.getByRole("button", { name: "Explain", exact: true });
   const plan = page.locator("pre:visible").first();
@@ -726,23 +1043,34 @@ test("range samples use declared order; changing settings or layout changes the 
     }
     await page.getByRole("button", { name: "Back to query" }).click();
   }
-  await page.getByText(/DataFusion optimizer/).click();
-  await expect(page.getByLabel("enable_round_robin_repartition")).toHaveValue(
-    "false",
+  const settings = page.getByLabel("Optimizer settings");
+  await settings.fill(
+    "datafusion.optimizer.hash_join_single_partition_threshold=0",
   );
-  await page.getByLabel("subset_repartition_threshold").fill("5");
+  await expect(page.getByText(/Previous/)).toHaveCount(0);
+  const lines = [
+    "hash_join_single_partition_threshold = 0",
+    "datafusion.optimizer.enable_round_robin_repartition=false",
+    "subset_repartition_threshold = 5",
+  ];
+  await settings.fill(lines.join("\n"));
   await expect(page.getByText(/Previous/)).toBeVisible();
   await explain.click();
   await expect(plan).toContainText("RepartitionExec");
+  const output = page.getByRole("status").filter({ hasText: "Data layout:" });
+  await expect(output).toContainText("enable_round_robin_repartition = false");
+  await settings.fill(lines.reverse().join("\n\n"));
+  await expect(output).not.toContainText("Previous");
+  await settings.fill("unknown_flag = 0");
+  await expect(output).toContainText("Previous");
+  await expect(output).toContainText("subset_repartition_threshold = 5");
   await page.getByRole("button", { name: "DataFusion defaults" }).click();
-  await expect(page.getByText(/use the 56\.0\.0 defaults/)).toBeVisible();
-  await expect(
-    page.getByLabel("hash_join_single_partition_threshold", { exact: true }),
-  ).toHaveAttribute("placeholder", "4194304");
-  await expect(page.getByLabel("subset_repartition_threshold")).toHaveValue("");
+  await expect(settings).toHaveValue("");
   await explain.click();
   await expect(plan).toContainText("CollectLeft");
-  await layout.getByRole("radio", { name: "Original batches" }).check();
+  await layout
+    .getByRole("radio", { name: "2 mixed-station partitions" })
+    .check();
   await expect(page.getByText(/Previous/)).toBeVisible();
   await explain.click();
   await expect(page.getByText(/Previous/)).toHaveCount(0);

@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { verifyCandidate } from "./query-archive.ts";
 import { loadQueryAssets } from "./query-preview.ts";
 import {
   lessonBundle,
@@ -112,11 +113,30 @@ function fixture(
   return { pin, archive, bytes, files };
 }
 
+test("local release review verifies the archive and both notices independently", (t) => {
+  const { pin, bytes } = fixture(t, "1.0.0");
+  const candidate = {
+    version: pin.version,
+    sha256: pin.sha256,
+    licenseSha256: pin.rights.licenseSha256,
+    noticeSha256: pin.rights.noticeSha256,
+  };
+  const { files, declarations } = verifyCandidate(bytes, candidate);
+  assert(!files.has("index.d.ts") && declarations.has("index.d.ts"));
+  for (const key of ["sha256", "licenseSha256", "noticeSha256"]) {
+    assert.throws(
+      () => verifyCandidate(bytes, { ...candidate, [key]: "0".repeat(64) }),
+      /mismatch/,
+    );
+  }
+});
+
 test("release commands reject private overrides before downloading", () => {
   for (const key of [
     "QUERY_ARCHIVE",
     "QUERY_SHA256",
     "QUERY_ALPHA_PREVIEW",
+    "QUERY_CANDIDATE_REVIEW",
     "LOCAL_QUERY_ENGINE",
     "LOCAL_SIMULATOR",
     "SIMULATOR_REVIEW",
