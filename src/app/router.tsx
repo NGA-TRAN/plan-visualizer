@@ -231,8 +231,8 @@ function AppHeader({
       <div className="grid h-full grid-cols-[1fr_auto] items-center px-1 @md:px-2 @5xl:flex @5xl:gap-3 @5xl:px-4 @max-md:[&_button]:px-1.5">
         <div className="flex items-center gap-1 @md:gap-2">
           <MobileMenuButton />
-          <h1 className="text-[clamp(0.75rem,3.7cqw,1.25rem)] font-semibold text-gray-900 @max-md:tracking-tight @5xl:text-2xl @6xl:text-3xl dark:text-gray-100">
-            DataFusion{" "}
+          <h1 className="text-[clamp(0.875rem,3.7cqw,1.25rem)] font-semibold text-gray-900 @max-md:tracking-tight @5xl:text-2xl @6xl:text-3xl dark:text-gray-100">
+            <span className="@max-sm:sr-only">DataFusion</span>{" "}
             {tool ? <AlphaToolLabel name={tool.name} /> : "Plan Visualizer"}
           </h1>
         </div>

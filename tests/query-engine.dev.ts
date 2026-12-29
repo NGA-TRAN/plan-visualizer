@@ -129,9 +129,13 @@ test("the shared header follows the active tool, not the contents of the editor"
   // With the sidebar open, the header reaches 64rem and 72rem at 1280
   // and 1408px. Check both sides of the layout and title-size changes.
   for (const width of [
-    1408, 1407, 1280, 1279, 1152, 1024, 1023, 896, 768, 375, 320,
+    1408, 1407, 1280, 1279, 1152, 1024, 1023, 896, 768, 384, 383, 375, 320,
   ]) {
     await page.setViewportSize({ width, height: 800 });
+    await expect(header.getByRole("heading")).toHaveAccessibleName(
+      `DataFusion ${title}`,
+    );
+    await expect(header.getByText("(Alpha)", { exact: true })).toBeInViewport();
     await expect
       .poll(
         () =>
