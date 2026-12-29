@@ -38,29 +38,60 @@ ORDER BY total DESC;
 ```
 
 Change `20` to `40` and compare the groups. Then try **Bike share**.
-Below **Dataset**, use **Input layout** to switch between **Original batches**
-and **4 sorted station ranges**. Both use the same rows. Switching layouts
-leaves your SQL, target partitions and optimizer settings unchanged.
+Below **Dataset**, use **Data layout** to compare two ways of organizing the
+same rows without changing your SQL, target partitions or optimizer settings:
 
-Selecting a Bike share sample loads its recommended settings. The two
-**Peak hour counts** samples select four sorted station ranges, four target
-partitions and five optimizer overrides. The other samples select original
-batches, two target partitions and DataFusion's optimizer defaults.
-**Restore sample settings** resets those three choices without changing
-batch size or preview rows. It appears only for a sample with modified settings.
+- **2 mixed-station partitions**: `rides` has two groups of 8,192 rows
+  each. Both contain rides from many stations. No partition key or sort order
+  is declared. All 24 stations are in a single `stations` partition.
+- **4 sorted station ranges**: `rides` and `stations` are split at station
+  IDs 7, 13 and 19. Within each partition, rides are sorted by `station_id`,
+  then `start_hour`. This does not guarantee SQL result order.
 
-Try a **Peak hour counts** sample. In **Catalog**, compare
-`rides.station_id` and `stations.id` under **Partition details**. They share
-range boundaries. Within each `rides` partition, rows are sorted by station
-and then by `start_hour`. This does not guarantee SQL result order.
+Bike share opens with **Peak hour counts · two aggregates**, which uses
+DataFusion defaults. Select **Explain**, switch to **2 mixed-station
+partitions** and select **Explain** again to compare the plans.
 
-Compare **Explain** with **Input layout** set to **Original batches**.
+Both **Peak hour counts** samples start with four sorted station ranges and
+four target partitions. The second, **aggregate → join → aggregate**, opens
+**DataFusion optimizer** and sets `hash_join_single_partition_threshold = 0`.
+Try **Explain**, then **DataFusion defaults** and **Explain** again.
+With DataFusion 56, the join
+changes from `Partitioned` to `CollectLeft`. The other three samples use
+mixed-station partitions, two target partitions and optimizer defaults.
+
+To experiment, enter one `name = value` per line under **DataFusion optimizer**.
+The `datafusion.optimizer.` prefix is optional. For example:
+
+```text
+hash_join_single_partition_threshold = 0
+datafusion.optimizer.enable_round_robin_repartition = false
+subset_repartition_threshold = 5
+```
+
+**Supported settings** lists all 35 settings with their defaults, types
+and integer limits. Search by name or description in either dataset.
+In Tiny shop, try **Join → Aggregate → Sort** at four target
+partitions. Compare **Explain** with defaults and `prefer_hash_join = false`:
+the hash join becomes a sort-merge join, but **Run** returns the same rows.
+
+Only explicit overrides are sent. Use `true` or `false` for booleans.
+Blank lines are ignored. A duplicate, unknown setting or invalid value blocks
+execution until you fix the indicated line. Clearing the editor or choosing
+**DataFusion defaults** removes only optimizer overrides.
+In Bike share, **Restore sample settings** also restores the sample's data
+layout and target partitions without changing batch size or preview rows.
+Switching datasets keeps each draft and its settings separate until refresh.
+
+In **Catalog**, compare `rides.station_id` and `stations.id` under
+**Partition details**. Try **Explain** with each **Data layout**.
 Keep the SQL and optimizer options the same. **Target partitions** affects
 planning, not the supplied partitions shown in the catalog.
 Look at the arrows leaving the scans and where repartitioning appears.
 **Run**, **Explain** and **Explain Analyze** use the selected layout. The
-label beside the result or diagram shows the layout used for that request,
-even when you change the selection and the output is marked **Previous**.
+result and diagram show the layout, target partitions, batch size and optimizer
+overrides used for that request, even when you change the selection and the
+output is marked **Previous**.
 
 **Engine license** and **Engine notices** cover the SQL engine. The sidebar’s
 **Third-party notices** cover Plan Visualizer itself.

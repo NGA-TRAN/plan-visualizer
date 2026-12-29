@@ -5,16 +5,14 @@ import { QueryUnavailable } from "@/features/navigation/components/QueryUnavaila
 import { QUERY_ROUTE } from "@/features/navigation/toolRoutes";
 import { Button, Card } from "@/shared/components";
 import { cn } from "@/shared/utils/cn";
-import type {
-  DatasetManifest,
-  OptimizerSettings,
-  QueryRequest,
-} from "./engine";
+import { dataLayoutLabel, sampleSettings } from "./bikeShare";
+import type { DatasetManifest, QueryRequest } from "./engine";
 import {
-  OptimizerOptions,
-  rangeOptimizer,
+  legacyOptimizerSettings,
+  parseOptimizer,
   sameOptimizer,
-} from "./OptimizerOptions";
+} from "./optimizer";
+import { OptimizerOptions } from "./OptimizerOptions";
 import { QueryCatalog } from "./QueryCatalog";
 import { QueryOutput, QueryPlan, planFor } from "./QueryOutput";
 import {
@@ -118,25 +116,21 @@ function datasetKey({ dataset }: DatasetManifest) {
     : `${dataset.id}@${dataset.version}`;
 }
 
-function sampleSettings(rangeLayout = false) {
-  const optimizer: OptimizerSettings = rangeLayout ? rangeOptimizer : {};
-  return { rangeLayout, targetPartitions: rangeLayout ? "4" : "2", optimizer };
-}
-
 function initialEditor(manifest: DatasetManifest, session: Session) {
   const tinyShop = manifest === session.initialDataset;
   const first = manifest.presets[0];
   return {
     draft: tinyShop ? session.initialSql : (first?.sql ?? ""),
     options: {
-      ...sampleSettings(manifest.rangeTables && first?.rangeLayout),
+      ...sampleSettings(manifest.rangeTables ? first : undefined),
+      optimizerOpen: false,
       batchSize: tinyShop ? "3" : "1024",
       previewRows: "50",
     },
   };
 }
 
-function InputLayout({
+function DataLayout({
   range,
   onChange,
   onRestore,
@@ -147,12 +141,12 @@ function InputLayout({
 }) {
   return (
     <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span id="query-layout-label">Input layout</span>
+      <span id="query-layout-label">Data layout</span>
       <div
         role="radiogroup"
         aria-labelledby="query-layout-label"
         aria-describedby="query-layout-help"
-        className="flex rounded-lg border border-gray-300 p-0.5 text-xs font-medium dark:border-gray-600"
+        className="flex min-w-0 max-w-full rounded-lg border border-gray-300 p-0.5 text-xs font-medium dark:border-gray-600"
       >
         {[false, true].map((ranged) => (
           <label
@@ -171,7 +165,7 @@ function InputLayout({
               onChange={() => onChange(ranged)}
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
-            {ranged ? "4 sorted station ranges" : "Original batches"}
+            {dataLayoutLabel(ranged)}
           </label>
         ))}
       </div>
@@ -180,8 +174,8 @@ function InputLayout({
         className="flex-1 basis-64 text-xs text-gray-600 dark:text-gray-300"
       >
         {range
-          ? "Rides and stations share station ID ranges. Rides are sorted by station, then hour."
-          : "Rides span two partitions with no declared partition key or sort order."}
+          ? "Rides and stations share four station ID ranges. Within each partition, rides are sorted by station ID, then start hour."
+          : "Rides from different stations share two partitions with no declared partition key or sort order. Stations use one partition."}
       </p>
       {onRestore && (
         <Button
@@ -190,7 +184,7 @@ function InputLayout({
           size="sm"
           className="px-1.5 text-xs text-primary-700 dark:text-primary-300"
           leftIcon={<RotateCcw aria-hidden size={14} />}
-          title="Restore input layout, target partitions and optimizer options"
+          title="Restore data layout, target partitions and optimizer options"
           onClick={onRestore}
         >
           Restore sample settings
@@ -216,15 +210,22 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
     session.engine,
   );
   const busy = status.kind === "pending";
-  const disabled = busy || !draft.trim();
+  const catalog =
+    session.optimizerSettings ??
+    (manifest.rangeTables ? legacyOptimizerSettings : []);
+  const optimizer = parseOptimizer(options.optimizerText, catalog);
+  const disabled = busy || !draft.trim() || !!optimizer.error;
   const preset = manifest.presets.find(({ sql }) => sql === draft);
-  const recommended =
-    preset && manifest.rangeTables && sampleSettings(preset.rangeLayout);
+  const recommended = preset && manifest.rangeTables && sampleSettings(preset);
   const modified =
     recommended &&
     (options.rangeLayout !== recommended.rangeLayout ||
       options.targetPartitions !== recommended.targetPartitions ||
-      !sameOptimizer(options.optimizer, recommended.optimizer));
+      !!optimizer.error ||
+      !sameOptimizer(
+        optimizer.values,
+        parseOptimizer(recommended.optimizerText, catalog).values,
+      ));
   const { dataset } = manifest;
   const targetPartitions = Number(options.targetPartitions);
   const batchSize = Number(options.batchSize);
@@ -238,7 +239,8 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
     request.settings.targetPartitions !== targetPartitions ||
     request.settings.batchSize !== batchSize ||
     !!request.settings.rangeLayout !== options.rangeLayout ||
-    !sameOptimizer(request.settings.optimizer, options.optimizer) ||
+    !!optimizer.error ||
+    !sameOptimizer(request.settings.optimizer, optimizer.values) ||
     !options.previewRows ||
     request.previewRows !== previewRows;
 
@@ -257,6 +259,22 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
     setEditor({ draft: sql, options });
   }
 
+  function applySample(selected: DatasetManifest["presets"][number]) {
+    if (!manifest.rangeTables) {
+      setDraft(selected.sql);
+      return;
+    }
+    const settings = sampleSettings(selected);
+    setEditor({
+      draft: selected.sql,
+      options: {
+        ...options,
+        ...settings,
+        optimizerOpen: !!settings.optimizerText,
+      },
+    });
+  }
+
   function submit(action: QueryRequest["action"]) {
     if (disabled || !form.current?.reportValidity()) return;
     void execute({
@@ -266,10 +284,8 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
       settings: {
         targetPartitions,
         batchSize,
-        ...(manifest.rangeTables && {
-          rangeLayout: options.rangeLayout,
-          optimizer: options.optimizer,
-        }),
+        ...(manifest.rangeTables && { rangeLayout: options.rangeLayout }),
+        ...(catalog.length > 0 && { optimizer: optimizer.values }),
       },
       previewRows,
     });
@@ -323,13 +339,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                   const selected = manifest.presets.find(
                     ({ id }) => id === event.target.value,
                   );
-                  if (!selected) return;
-                  setEditor({
-                    draft: selected.sql,
-                    options: manifest.rangeTables
-                      ? { ...options, ...sampleSettings(selected.rangeLayout) }
-                      : options,
-                  });
+                  if (selected) applySample(selected);
                 }}
               >
                 <option value="" disabled>
@@ -345,22 +355,16 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
             {manifest.rangeTables && (
               <>
                 <span id="query-sample-help" className="sr-only">
-                  Each sample sets the input layout, target partitions and
+                  Each sample sets the data layout, target partitions and
                   optimizer options.
                 </span>
-                <InputLayout
+                <DataLayout
                   range={options.rangeLayout}
                   onChange={(rangeLayout) =>
                     setEditor({ draft, options: { ...options, rangeLayout } })
                   }
                   onRestore={
-                    modified
-                      ? () =>
-                          setEditor({
-                            draft,
-                            options: { ...options, ...recommended },
-                          })
-                      : undefined
+                    modified && preset ? () => applySample(preset) : undefined
                   }
                 />
               </>
@@ -384,6 +388,16 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
               <form
                 ref={form}
                 className="space-y-3"
+                onKeyDown={(event) => {
+                  if (
+                    event.target instanceof HTMLTextAreaElement &&
+                    event.key === "Enter" &&
+                    (event.ctrlKey || event.metaKey)
+                  ) {
+                    event.preventDefault();
+                    submit("run");
+                  }
+                }}
                 onSubmit={(event) => {
                   event.preventDefault();
                   submit("run");
@@ -410,15 +424,6 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                     rows={6}
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (
-                        event.key === "Enter" &&
-                        (event.ctrlKey || event.metaKey)
-                      ) {
-                        event.preventDefault();
-                        submit("run");
-                      }
-                    }}
                   />
                 </div>
                 <div className="grid max-w-md grid-cols-3 items-end gap-2 @xl:gap-3">
@@ -450,11 +455,25 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                     </label>
                   ))}
                 </div>
-                {manifest.rangeTables && (
+                {catalog.length > 0 && (
                   <OptimizerOptions
-                    values={options.optimizer}
-                    onChange={(optimizer) =>
-                      setEditor({ draft, options: { ...options, optimizer } })
+                    key={datasetKey(manifest)}
+                    catalog={catalog}
+                    rangeLayout={options.rangeLayout}
+                    open={options.optimizerOpen}
+                    onOpenChange={(optimizerOpen) =>
+                      setEditor({
+                        draft,
+                        options: { ...options, optimizerOpen },
+                      })
+                    }
+                    text={options.optimizerText}
+                    parsed={optimizer}
+                    onChange={(optimizerText) =>
+                      setEditor({
+                        draft,
+                        options: { ...options, optimizerText },
+                      })
                     }
                   />
                 )}

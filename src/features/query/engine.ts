@@ -2,13 +2,19 @@
 type Field = { name: string; type: string; nullable: boolean };
 type Rows = (string | null)[][];
 type Column = { table: string; column: string };
-export type OptimizerSettings = {
-  hash_join_single_partition_threshold?: number;
-  hash_join_single_partition_threshold_rows?: number;
-  subset_repartition_threshold?: number;
-  preserve_file_partitions?: number;
-  enable_round_robin_repartition?: boolean;
-};
+export type OptimizerSettings = Record<string, number | boolean | undefined>;
+export type OptimizerSetting = {
+  name: string;
+  key: string;
+  description: string;
+} & (
+  | { type: "boolean"; default: boolean; constraints: Record<string, never> }
+  | {
+      type: "integer";
+      default: number;
+      constraints: { min: number; max: number };
+    }
+);
 
 type Table = {
   name: string;
@@ -75,6 +81,7 @@ type Runtime = {
   apiVersion: 1;
   createQueryEngine(): Engine;
   listDatasets(): DatasetManifest[];
+  listOptimizerSettings?(): OptimizerSetting[];
 };
 
 export async function loadEngine(attempt: number): Promise<Runtime> {

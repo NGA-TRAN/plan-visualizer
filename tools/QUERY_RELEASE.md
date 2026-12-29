@@ -58,8 +58,11 @@ Only `0.1.0-alpha.1` uses the original ten-file layout without `README.md`.
 The ESM package must identify `plan-query-engine`, `Apache-2.0`, `./index.js`
 and `./index.d.ts`. The engine manifest must declare numeric `apiVersion: 1`,
 `datafusion: "56.0.0"` and exactly Tiny shop and Bike share v1, in that order.
-Both local modes accept only `private: true` packages with no distribution
-marker. The release path rejects private packages and requires a new build:
+Dev staging and private previews accept only `private: true` packages with
+no distribution marker. The [local candidate review](../CONTRIBUTING.md#local-review-of-a-release-format-query-engine-candidate)
+checks the release format and three supplied digests in an isolated build;
+it cannot approve a release or populate `dist/`.
+The release path rejects private packages and requires a new build:
 `distribution: "public"` in `manifest.json`, with `version` in both JSON
 files matching the release pin. Never relabel or ship the local preview.
 The downloader checks all approvals before any request and each digest before

@@ -97,18 +97,36 @@ see metrics. Redraw changes the diagram without executing the query again.
 **Back to query** restores the draft and output in this session. Refresh
 does not restore or run SQL. Cancel terminates the active worker.
 
-For Bike share, choose either **Peak hour counts** under **Sample query**. Inspect the
-station ranges in the catalog and expand **DataFusion optimizer** to see
-the five overrides. Use **Explain** before and after changing **Input
-layout** to **Original batches**. The SQL and flags stay the same; the
-input distribution and ordering change. The join uses the entire station
-key, while the first aggregation also groups by hour.
+For Bike share, compare the two **Peak hour counts** samples. Both use four
+sorted station ranges and four target partitions. Only the join sample opens
+**DataFusion optimizer** with `hash_join_single_partition_threshold = 0`.
+Compare **Explain** before and after switching **Data layout** to
+**2 mixed-station partitions**. The SQL and optimizer settings stay the same;
+the input distribution and ordering change. Check that the previous result
+and diagram retain the submitted settings until you run the query again.
 
 `GITHUB_PAGES=true LOCAL_QUERY_ENGINE=true npm run test:e2e` runs the
 integration tests on port 4177. Omit `GITHUB_PAGES` to test the root base.
 Do not run both suites together. Staging checks the declaration contract
 and writes only to ignored `build/query-engine/`. Never put the archive or
 its contents in `public/`. Restart without `LOCAL_QUERY_ENGINE` to disable.
+
+### Local review of a release-format Query Engine candidate
+
+For a release-format tarball, use the version and three SHA-256 values from
+the engine review handoff. Leave all private preview variables unset.
+This builds an isolated site under ignored `build/query-review/`, without
+changing `dist/`, the approved Pages pin or npm dependencies.
+
+```sh
+node tools/review-query.ts build "$ARCHIVE" "$VERSION" "$SHA256" "$LICENSE_SHA256" "$NOTICE_SHA256"
+node tools/review-query.ts test "$ARCHIVE" "$VERSION" "$SHA256" "$LICENSE_SHA256" "$NOTICE_SHA256"
+GITHUB_PAGES=true node node_modules/vite/bin/vite.js preview --outDir build/query-review/site --host 127.0.0.1 --port 5206 --strictPort
+```
+
+The optimizer tests compare the catalog to effective DataFusion settings,
+exercise invalid inputs and check Tiny shop join plans for all three actions.
+Run the pinned suite separately to compare with the current Pages release.
 
 ### Local production preview with Tiny shop and Bike share
 

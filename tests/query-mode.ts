@@ -24,6 +24,10 @@ if (simulatorRevision) {
 }
 export const simulatorEnabled =
   !!simulatorRevision || process.env.LOCAL_SIMULATOR === "true";
-export const testSite = simulatorReview
-  ? "build/simulator-review/site"
-  : "dist";
+const candidateReview = process.env.QUERY_CANDIDATE_REVIEW === "true";
+if (candidateReview) assert(release && alpha && !simulatorEnabled);
+export const testSite = candidateReview
+  ? "build/query-review/site"
+  : simulatorReview
+    ? "build/simulator-review/site"
+    : "dist";

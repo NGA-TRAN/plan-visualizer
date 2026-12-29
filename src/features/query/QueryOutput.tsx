@@ -9,6 +9,7 @@ import {
 } from "@/features/plan-visualizer/utils/planView";
 import { Button } from "@/shared/components";
 import { useAppStore } from "@/store";
+import { dataLayoutLabel, optimizerOverrides } from "./bikeShare";
 import type { QueryRun } from "./engine";
 import { QueryTable } from "./QueryTable";
 import type { CompletedQuery } from "./useQuerySession";
@@ -31,9 +32,36 @@ function RunLayout({ run }: { run: QueryRun }) {
   if (rangeLayout === undefined) return null;
   return (
     <span className="inline-block rounded-md bg-gray-100 px-2 py-1 text-xs font-normal text-gray-700 dark:bg-gray-700 dark:text-gray-200">
-      Input layout:{" "}
-      {rangeLayout ? "4 sorted station ranges" : "Original batches"}
+      Data layout: {dataLayoutLabel(rangeLayout)}
     </span>
+  );
+}
+
+// Show the submitted settings even when the editor has moved on to another draft.
+function RunSettings({ run }: { run: QueryRun }) {
+  const { settings } = run.request;
+  if (!settings.optimizer) return null;
+  const overrides = optimizerOverrides(settings.optimizer);
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
+      <span>Target partitions: {settings.targetPartitions}</span>
+      <span>Batch size: {settings.batchSize}</span>
+      {overrides.length === 0 ? (
+        <span>Optimizer: defaults</span>
+      ) : (
+        <>
+          <span>Optimizer overrides:</span>
+          {overrides.map(([key, value]) => (
+            <code
+              key={key}
+              className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900 [overflow-wrap:anywhere] dark:bg-amber-900 dark:text-amber-100"
+            >
+              {key} = {String(value)}
+            </code>
+          ))}
+        </>
+      )}
+    </p>
   );
 }
 
@@ -75,6 +103,7 @@ export function QueryOutput({
             </span>
             <RunLayout run={run} />
           </h3>
+          <RunSettings run={run} />
           <p className="text-xs text-gray-600 dark:text-gray-300">
             {result && (
               <>
@@ -139,9 +168,9 @@ export function QueryOutput({
           {settings.targetPartitions} · Batch size: {settings.batchSize} ·
           Preview limit: {request.previewRows} rows
         </p>
-        {settings.rangeLayout !== undefined && (
+        {settings.optimizer && (
           <div className="mb-2 [overflow-wrap:anywhere]">
-            {Object.entries(settings.optimizer ?? {}).map(([name, value]) => (
+            {optimizerOverrides(settings.optimizer).map(([name, value]) => (
               <div key={name}>
                 <code>
                   datafusion.optimizer.{name} = {String(value)}
@@ -184,13 +213,16 @@ export function QueryPlan({
 
   return (
     <div className="min-w-0 space-y-3">
-      <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-        <span>
-          {previous && "Previous · "}
-          {planTitle(run)}
-        </span>
-        <RunLayout run={run} />
-      </h3>
+      <div className="space-y-1">
+        <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+          <span>
+            {previous && "Previous · "}
+            {planTitle(run)}
+          </span>
+          <RunLayout run={run} />
+        </h3>
+        <RunSettings run={run} />
+      </div>
       {measured && plan && (
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <PlanViewControls
