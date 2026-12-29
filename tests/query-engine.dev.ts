@@ -1193,9 +1193,12 @@ test("mobile dark mode restores the scrolled editor", async ({ page }) => {
 
 test("an unavailable query panel does not break the visualizer", async ({
   page,
+  context,
 }) => {
   const attempts: string[] = [];
-  await page.route(
+  // The service worker can take control between retries. Its fetches are
+  // visible to context routes, but not to page routes.
+  await context.route(
     alpha ? "**/QueryPanel-*.js*" : "**/QueryPanel.tsx*",
     (route) => {
       attempts.push(route.request().url());
@@ -1203,6 +1206,8 @@ test("an unavailable query panel does not break the visualizer", async ({
     },
   );
   await page.goto("./");
+  if (alpha)
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const originalPage = await page.evaluate(() => performance.timeOrigin);
   const input = page.locator("#plan-input");
   await input.fill("DataSourceExec: partitions=1");
