@@ -1,0 +1,17 @@
+# Pages deployment, CI and this policy
+/.github/               @NGA-TRAN
+/.nvmrc                 @NGA-TRAN
+/.npmrc                 @NGA-TRAN
+/package.json           @NGA-TRAN
+/package-lock.json      @NGA-TRAN
+
+# Release pins, verification, build configuration and notices
+/tools/                 @NGA-TRAN
+/scripts/               @NGA-TRAN
+/vite.config.ts         @NGA-TRAN
+/tsconfig*.json         @NGA-TRAN
+/eslint.config.js       @NGA-TRAN
+/playwright.config.ts   @NGA-TRAN
+/notices.ts             @NGA-TRAN
+/notices/               @NGA-TRAN
+/LICENSE                @NGA-TRAN
