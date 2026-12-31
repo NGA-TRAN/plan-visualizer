@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const locks = new Set([
+  // Workbox build tooling: glob 15.0.20 and path-scurry 4.1.8.
+  "f5d3a91683384bedd57b5a07e48979abbc4680586e21b85a89be75e24c23c32b",
   // minimatch 11.0.31 and its glob helpers (ESLint and Workbox build tools).
   "68e705a616bdb8210a4475597fa98bcc91be35cb1b066f5173b88d386f06937a",
   "e487d3fb15847f6a77fd3a1329d6657d9d17f2cb97a96a8f40cdfce1891a90f1",

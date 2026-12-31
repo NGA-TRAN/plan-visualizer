@@ -79,7 +79,7 @@
       "katex": "0.18.10"
     },
     "workbox-build": {
-      "glob": "15.0.9"
+      "glob": "15.0.20"
     }
   },
   "engines": {
