@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const locks = new Set([
+  // minimatch 11.0.31 and its glob helpers (ESLint and Workbox build tools).
+  "68e705a616bdb8210a4475597fa98bcc91be35cb1b066f5173b88d386f06937a",
   "e487d3fb15847f6a77fd3a1329d6657d9d17f2cb97a96a8f40cdfce1891a90f1",
   "b5fc688d7bb60860ad563dbaa649b53825624341de87b8bf10aee826bd5d1891",
 ]);
