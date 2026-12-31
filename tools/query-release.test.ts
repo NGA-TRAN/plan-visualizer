@@ -13,6 +13,12 @@ import {
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { verifyCandidate } from "./query-archive.ts";
+import {
+  prepareFullPlans,
+  stageFullPlans,
+  verifyFullPlans,
+  verifyFullPlansArchive,
+} from "./full-plans-release.ts";
 import { loadQueryAssets } from "./query-preview.ts";
 import {
   lessonBundle,
@@ -141,6 +147,9 @@ test("release commands reject private overrides before downloading", () => {
     "LOCAL_SIMULATOR",
     "SIMULATOR_REVIEW",
     "SIMULATOR_TEST_REVISION",
+    "SIMULATOR_TEST_DIGEST",
+    "FULL_PLANS_REVIEW",
+    "FULL_PLANS_TEST_DATA",
   ]) {
     assert.throws(
       () =>
@@ -592,6 +601,65 @@ test("Basic Operators require a reviewed bundle and roll back to the two-app hos
   assert.throws(() => verifySimulator(restored, rollback, true), /NOTICE/);
   writeFileSync(join(site, "sw.js"), `assets/${panel}`);
   assert.throws(() => verifySimulator(site, enabled));
+});
+
+test("Query Plans checks the sidecar and pinned archive before unpacking", async (t) => {
+  const { pin, bytes } = fixture(t, "1.0.0");
+  const get = t.mock.fn(async (url: string) =>
+    url.endsWith(".sha256")
+      ? Buffer.from(`${sha(bytes)}  query-plans-alpha.1.tar.gz\n`)
+      : bytes,
+  );
+  await assert.rejects(prepareFullPlans(pin, get), /sidecar mismatch/);
+  const [archive, sidecar] = get.mock.calls.map(({ arguments: [url] }) => url);
+  assert.match(
+    archive,
+    /^https:\/\/github\.com\/NGA-TRAN\/plan-simulator\/releases\/download\/query-plans-[a-f0-9]{40}\/query-plans-alpha\.1\.tar\.gz$/,
+  );
+  assert.equal(sidecar, `${archive}.sha256`);
+  assert.throws(
+    () => verifyFullPlansArchive(Buffer.from("changed"), pin),
+    /archive digest mismatch/,
+  );
+});
+
+test("Query Plans checks notices, lazy panel revisions and offline exclusions after retention", (t) => {
+  const site = scratch(t);
+  const revision = "a".repeat(40);
+  const plans = {
+    revision,
+    engine: "b".repeat(64),
+    code: "",
+    lessons: [],
+    testData: {},
+    notices: new Map(
+      ["LICENSE.txt", "NOTICE.txt", "SAMPLE_NOTICE.txt"].map((name) => [
+        name,
+        Buffer.from(name),
+      ]),
+    ),
+  };
+  const assets = join(site, "assets");
+  mkdirSync(assets);
+  const sw = join(site, "sw.js");
+  writeFileSync(sw, "/* worker */");
+  writeFileSync(join(assets, "FullPlansPanel-current.js"), revision);
+  stageFullPlans(site, plans);
+  const retained = join(assets, "FullPlansPanel-retained.js");
+  writeFileSync(retained, revision);
+  assert.throws(() => verifyFullPlans(site, plans), /panels/);
+  verifyFullPlans(site, plans, true);
+  writeFileSync(retained, "unknown");
+  assert.throws(() => verifyFullPlans(site, plans, true), /revision/);
+  writeFileSync(retained, revision);
+  writeFileSync(sw, "assets/FullPlansPanel-current.js");
+  assert.throws(() => verifyFullPlans(site, plans, true));
+  writeFileSync(sw, "/* worker */");
+  writeFileSync(
+    join(site, "full-plans", revision, "SAMPLE_NOTICE.txt"),
+    "wrong",
+  );
+  assert.throws(() => verifyFullPlans(site, plans, true), /SAMPLE_NOTICE/);
 });
 
 test("refuse contaminated builds and check the combined artifact again after host retention", async (t) => {

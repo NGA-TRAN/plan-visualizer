@@ -5,6 +5,7 @@ import { join, relative, sep } from "node:path";
 import { loadQueryAssets } from "../tools/query-preview";
 import {
   alpha,
+  fullPlansEnabled,
   preview,
   release,
   simulatorRevision,
@@ -51,10 +52,20 @@ export default async function verifyTestBuild(config: FullConfig) {
     files.filter((f) => /^assets\/SimulatorPanel-[\w-]+\.js$/.test(f)).length,
     simulatorRevision ? 1 : 0,
   );
+  assert.equal(
+    files.filter((f) => /^assets\/FullPlansPanel-[\w-]+\.js$/.test(f)).length,
+    fullPlansEnabled ? 1 : 0,
+  );
   for (const file of files) {
     const contents = /\.(js|html)$/.test(file)
       ? await readFile(join(testSite, file), "utf8")
       : "";
+    if (!fullPlansEnabled || file === "sw.js") {
+      assert.doesNotMatch(
+        contents,
+        /FullPlansPanel-|fullPlans-|contract-probe|bike-share-hourly-peak|Simulate sample plan/,
+      );
+    }
     const simulator =
       simulatorRevision && file !== "sw.js"
         ? /build\/simulator\/|src\/features\/simulator\/|\.map$|__SIMULATOR_BASE__/

@@ -20,7 +20,8 @@ Start online for the first query. Opening the Visualizer alone does not
 download the engine.
 
 **[Plan Simulator (Alpha)](https://nga-tran.github.io/plan-visualizer/?tool=simulator)**
-offers 12 Basic Operators from [plan-simulator](https://github.com/NGA-TRAN/plan-simulator).
+offers 12 Basic Operators and [Query Plans](https://nga-tran.github.io/plan-visualizer/?tool=simulator&view=plans)
+from [plan-simulator](https://github.com/NGA-TRAN/plan-simulator).
 Choose an operator, then play or step through its example. Try **Fetch** in
 Sort to explore TopK, or combine **Skip** and **Fetch** in SortPreservingMergeExec
 to see how ordered OFFSET works. Switching tools pauses the lesson and keeps
@@ -29,6 +30,11 @@ Start online: lessons load when you open Simulator, and the DataFusion runtime
 loads only when a lesson needs it. **Simulator license** and **Simulator notices**
 are beside the build number. Lessons use built-in examples, not pasted plans or
 Query Engine results.
+
+In **Query Plans**, compare the two physical plans for Bike share’s **Peak hour
+counts** sample. Open **Plan tree** on either side to inspect an operator during
+playback. **View SQL & plan** shows the inputs; **Open in Query Engine** opens
+an editable example for that layout without running SQL or replacing your draft.
 
 Share links contain compressed plan text and display settings and need no backend or account. Manual diagram edits are saved through JSON export. Very large plans must be shared as text files.
 

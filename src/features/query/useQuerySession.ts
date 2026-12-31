@@ -95,11 +95,31 @@ export type CompletedQuery = {
   elapsedMs: number;
 };
 
-export function useQueryRunner(engine: Engine) {
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const [completed, setCompleted] = useState<CompletedQuery>();
-  const active = useRef<string | undefined>(undefined);
+type Output = { status: Status; completed?: CompletedQuery };
+
+// One engine and at most one in-flight request. The initiating workspace
+// owns the response even if navigation changes the visible editor meanwhile.
+export function useQueryRunner(engine: Engine, workspace: string) {
+  const [outputs, setOutputs] = useState(new Map<string, Output>());
+  const active = useRef<{ id: string; workspace: string } | undefined>(
+    undefined,
+  );
   const sequence = useRef(0);
+  const { status, completed }: Output = outputs.get(workspace) ?? {
+    status: { kind: "idle" },
+  };
+  const busyElsewhere = [...outputs].some(
+    ([key, output]) => key !== workspace && output.status.kind === "pending",
+  );
+
+  function update(status: Status, result?: CompletedQuery) {
+    setOutputs((previous) =>
+      new Map(previous).set(workspace, {
+        status,
+        completed: result ?? previous.get(workspace)?.completed,
+      }),
+    );
+  }
 
   useEffect(
     () => () => {
@@ -111,12 +131,12 @@ export function useQueryRunner(engine: Engine) {
   async function execute(input: Omit<QueryRequest, "id" | "version">) {
     if (active.current) return;
     const id = `query-${Date.now()}-${++sequence.current}`;
-    active.current = id;
-    setStatus({ kind: "pending", action: input.action });
+    active.current = { id, workspace };
+    update({ kind: "pending", action: input.action });
     const start = performance.now();
     try {
       const run = await engine.execute({ ...input, id, version: 1 });
-      if (active.current !== id) return;
+      if (active.current?.id !== id) return;
       if (
         run.request.id !== id ||
         run.request.dataset.id !== input.dataset.id ||
@@ -127,42 +147,47 @@ export function useQueryRunner(engine: Engine) {
         );
       }
       if (run.status === "ok") {
-        setCompleted({ run, elapsedMs: performance.now() - start });
-        setStatus({ kind: "success" });
+        update(
+          { kind: "success" },
+          { run, elapsedMs: performance.now() - start },
+        );
       } else if (run.status === "cancelled") {
-        setStatus({ kind: "cancelled" });
+        update({ kind: "cancelled" });
       } else {
-        setStatus({
+        update({
           kind: "error",
           message: run.diagnostics.join("\n") || "Query failed.",
         });
       }
     } catch (cause) {
-      if (active.current === id) {
-        setStatus({
+      if (active.current?.id === id) {
+        update({
           kind: "error",
           message: cause instanceof Error ? cause.message : "Query failed.",
         });
       }
     } finally {
-      if (active.current === id) active.current = undefined;
+      if (active.current?.id === id) active.current = undefined;
     }
   }
 
   function cancel() {
-    const id = active.current;
-    if (!id) return;
+    if (active.current?.workspace !== workspace) return;
+    const { id } = active.current;
     // Invalidate before cancelling: a late reply must not replace the last success.
     active.current = undefined;
     engine.cancel(id);
-    setStatus({ kind: "cancelled" });
+    update({ kind: "cancelled" });
   }
 
   function reset() {
     cancel();
-    setCompleted(undefined);
-    setStatus({ kind: "idle" });
+    setOutputs((previous) => {
+      const next = new Map(previous);
+      next.delete(workspace);
+      return next;
+    });
   }
 
-  return { status, completed, execute, cancel, reset };
+  return { status, completed, busyElsewhere, execute, cancel, reset };
 }

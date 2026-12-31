@@ -2,6 +2,9 @@
 
 declare const __LOCAL_QUERY_ENGINE__: boolean;
 declare const __SIMULATOR_ENABLED__: boolean;
+declare const __FULL_PLANS_ENABLED__: boolean;
+declare const __FULL_PLANS_REVISION__: string;
+declare const __FULL_PLAN_CATALOG__: readonly import("./features/navigation/fullPlans").Lesson[];
 declare const __SIMULATOR_NOTICES__: string;
 declare const __QUERY_ENGINE_BASE__: string;
 declare const __QUERY_DATAFUSION_VERSION__: string;
@@ -14,6 +17,17 @@ declare module "virtual:query-panel-url" {
 declare module "virtual:simulator-panel-url" {
   const url: string;
   export default url;
+}
+
+declare module "virtual:full-plans-panel-url" {
+  const url: string;
+  export default url;
+}
+
+declare module "virtual:full-plans" {
+  export const FullPlanLesson: import("react").ComponentType<
+    import("./features/navigation/fullPlans").FullPlanLessonProps
+  >;
 }
 
 declare module "virtual:simulator-lessons" {

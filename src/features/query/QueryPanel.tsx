@@ -3,9 +3,11 @@ import { ArrowLeft, Database, Play, RotateCcw, Square } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
 import { QUERY_ROUTE } from "@/features/navigation/toolRoutes";
+import { exampleFromUrl, exampleRoute } from "@/features/navigation/fullPlans";
 import { Button, Card } from "@/shared/components";
 import { cn } from "@/shared/utils/cn";
 import { dataLayoutLabel, sampleSettings } from "./bikeShare";
+import { matchLesson, resolveDraft } from "./lessonMatch";
 import type { DatasetManifest, QueryRequest } from "./engine";
 import {
   legacyOptimizerSettings,
@@ -31,12 +33,19 @@ const missingPlan = (
 export default function QueryPanel() {
   const location = useLocation();
   const navigate = useNavigate();
-  const planView = new URLSearchParams(location.search).get("view") === "plan";
+  const params = new URLSearchParams(location.search);
+  const planView = params.get("view") === "plan";
   const { session, error, retry } = useQuerySession();
 
   function backToQuery() {
     if (location.state?.fromQuery) navigate(-1);
-    else navigate(QUERY_ROUTE, { replace: true });
+    else {
+      const example =
+        __FULL_PLANS_ENABLED__ && exampleFromUrl(params, "example");
+      navigate(example ? exampleRoute("query", example) : QUERY_ROUTE, {
+        replace: true,
+      });
+    }
   }
 
   return (
@@ -119,11 +128,12 @@ function datasetKey({ dataset }: DatasetManifest) {
 function initialEditor(manifest: DatasetManifest, session: Session) {
   const tinyShop = manifest === session.initialDataset;
   const first = manifest.presets[0];
+  const settings = sampleSettings(manifest.rangeTables ? first : undefined);
   return {
     draft: tinyShop ? session.initialSql : (first?.sql ?? ""),
     options: {
-      ...sampleSettings(manifest.rangeTables ? first : undefined),
-      optimizerOpen: false,
+      ...settings,
+      optimizerOpen: !!settings.optimizerText,
       batchSize: tinyShop ? "3" : "1024",
       previewRows: "50",
     },
@@ -196,27 +206,72 @@ function DataLayout({
 
 function Workspace({ session, planView, selectedId }: WorkspaceProps) {
   const navigate = useNavigate();
-  const [manifest, setManifest] = useState(session.initialDataset);
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const requested =
+    __FULL_PLANS_ENABLED__ &&
+    params.get("tool") === "query" &&
+    params.has("example");
+  const example = requested ? exampleFromUrl(params, "example") : undefined;
+  const source =
+    example &&
+    session.optimizerSettings &&
+    resolveDraft(example, session.datasets, session.optimizerSettings);
+  const [personalDataset, setPersonalDataset] = useState(
+    session.initialDataset,
+  );
+  const manifest = source?.manifest ?? personalDataset;
+  const workspace = example ? exampleRoute("query", example) : QUERY_ROUTE;
+  const editorKey = example ? workspace : datasetKey(manifest);
   const [catalogOpen, setCatalogOpen] = useState(
     () => window.matchMedia("(min-width: 768px)").matches,
   );
   const [editors, setEditors] = useState(
-    () => new Map<DatasetManifest, ReturnType<typeof initialEditor>>(),
+    () => new Map<string, ReturnType<typeof initialEditor>>(),
   );
+  const original = source?.editor;
   const { draft, options } =
-    editors.get(manifest) ?? initialEditor(manifest, session);
+    editors.get(editorKey) ?? original ?? initialEditor(manifest, session);
   const form = useRef<HTMLFormElement>(null);
-  const { completed, status, execute, cancel, reset } = useQueryRunner(
-    session.engine,
-  );
+  const { completed, status, busyElsewhere, execute, cancel, reset } =
+    useQueryRunner(session.engine, workspace);
+  if (__FULL_PLANS_ENABLED__ && requested && !original) {
+    return (
+      <div role="alert">
+        This example is not available with this Query Engine.{" "}
+        <Button size="sm" onClick={() => navigate(QUERY_ROUTE)}>
+          My query
+        </Button>
+      </div>
+    );
+  }
   const busy = status.kind === "pending";
   const catalog =
     session.optimizerSettings ??
     (manifest.rangeTables ? legacyOptimizerSettings : []);
   const optimizer = parseOptimizer(options.optimizerText, catalog);
-  const disabled = busy || !draft.trim() || !!optimizer.error;
+  const disabled = busy || busyElsewhere || !draft.trim() || !!optimizer.error;
+  const simulation =
+    __FULL_PLANS_ENABLED__ && session.optimizerSettings
+      ? matchLesson(
+          manifest,
+          draft,
+          options,
+          optimizer,
+          session.optimizerSettings,
+        )
+      : undefined;
+  const edited =
+    original &&
+    (draft !== original.draft ||
+      options.targetPartitions !== original.options.targetPartitions ||
+      options.rangeLayout !== original.options.rangeLayout ||
+      options.batchSize !== original.options.batchSize ||
+      options.previewRows !== original.options.previewRows ||
+      options.optimizerText !== original.options.optimizerText);
   const preset = manifest.presets.find(({ sql }) => sql === draft);
-  const recommended = preset && manifest.rangeTables && sampleSettings(preset);
+  const recommended =
+    !example && preset && manifest.rangeTables && sampleSettings(preset);
   const modified =
     recommended &&
     (options.rangeLayout !== recommended.rangeLayout ||
@@ -248,11 +303,11 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
     const next = session.datasets.find((item) => datasetKey(item) === key);
     if (!next || next === manifest) return;
     reset();
-    setManifest(next);
+    setPersonalDataset(next);
   }
 
   function setEditor(editor: ReturnType<typeof initialEditor>) {
-    setEditors((current) => new Map(current).set(manifest, editor));
+    setEditors((current) => new Map(current).set(editorKey, editor));
   }
 
   function setDraft(sql: string) {
@@ -294,7 +349,45 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
   return (
     <>
       {/* Keep the editor, selection and its scroll containers mounted on Back. */}
-      <div hidden={planView}>
+      <div hidden={planView} key={workspace}>
+        {__FULL_PLANS_ENABLED__ && example && original && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<ArrowLeft size={14} aria-hidden />}
+              onClick={() => {
+                if (location.state?.fromSimulator) navigate(-1);
+                else navigate(exampleRoute("simulator", example));
+              }}
+            >
+              Back to Simulator
+            </Button>
+            <span>
+              Simulator example · {example.lesson.label} ·{" "}
+              {example.layout.label}
+              {edited ? " · Edited" : ""}
+            </span>
+            {edited && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                title="Replace this example’s edited SQL and settings with the lesson defaults"
+                onClick={() => setEditor(original)}
+              >
+                Restore lesson settings
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => navigate(QUERY_ROUTE)}
+            >
+              My query
+            </Button>
+          </div>
+        )}
         <Card
           role="region"
           aria-label="Query editor"
@@ -315,6 +408,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
               Dataset
               <select
                 className="input min-w-0 py-1.5"
+                disabled={!!example}
                 value={datasetKey(manifest)}
                 onChange={(event) => selectDataset(event.target.value)}
               >
@@ -330,6 +424,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
             <label className="flex min-w-0 max-w-full flex-auto items-center gap-2 @max-md:w-full @max-md:flex-col @max-md:items-start @max-md:gap-1 @xl:ml-auto @xl:flex-none">
               <span className="shrink-0">Sample query</span>
               <select
+                disabled={!!example}
                 aria-describedby={
                   manifest.rangeTables ? "query-sample-help" : undefined
                 }
@@ -379,7 +474,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
           >
             {catalogOpen && (
               <QueryCatalog
-                key={datasetKey(manifest)}
+                key={editorKey}
                 manifest={manifest}
                 rangeLayout={options.rangeLayout}
               />
@@ -459,6 +554,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                   <OptimizerOptions
                     key={datasetKey(manifest)}
                     catalog={catalog}
+                    presetId={preset?.id}
                     rangeLayout={options.rangeLayout}
                     open={options.optimizerOpen}
                     onOpenChange={(optimizerOpen) =>
@@ -504,6 +600,21 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                   >
                     Explain Analyze
                   </Button>
+                  {__FULL_PLANS_ENABLED__ && simulation && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      type="button"
+                      title="Simulate the predefined physical plan for this sample and data layout. No query execution is required."
+                      onClick={() =>
+                        navigate(exampleRoute("simulator", simulation), {
+                          state: { navigationRequestId: crypto.randomUUID() },
+                        })
+                      }
+                    >
+                      Simulate sample plan
+                    </Button>
+                  )}
                   {busy && (
                     <Button
                       size="sm"
@@ -521,6 +632,9 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                   Analyze runs it and collects metrics.
                 </p>
               </form>
+              {busyElsewhere && (
+                <p role="status">A query is running in another workspace.</p>
+              )}
               {busy && (
                 <p role="status" className="text-sm">
                   {status.action === "explain"
@@ -548,7 +662,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                   previous={previous}
                   busy={busy}
                   visualize={() =>
-                    navigate(`${QUERY_ROUTE}&view=plan`, {
+                    navigate(`${workspace}&view=plan`, {
                       state: {
                         fromQuery: true,
                         runId: completed.run.request.id,

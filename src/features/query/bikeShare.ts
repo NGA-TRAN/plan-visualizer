@@ -1,13 +1,15 @@
 import type { DatasetManifest, OptimizerSettings } from "./engine";
 
-// Lead with the layout comparison that needs no optimizer overrides.
+// Lead with the two layouts of the Peak hour counts lesson.
 function sampleRank(id: string) {
   if (id === "hourly-peak") return 0;
   if (id === "hourly-peak-join") return 1;
   return 2;
 }
 
-export function prioritizePeakHours(manifest: DatasetManifest): DatasetManifest {
+export function prioritizePeakHours(
+  manifest: DatasetManifest,
+): DatasetManifest {
   if (manifest.dataset.id !== "bike-share") return manifest;
   return {
     ...manifest,
@@ -23,12 +25,12 @@ export function dataLayoutLabel(rangeLayout: boolean) {
 
 export function sampleSettings(preset?: DatasetManifest["presets"][number]) {
   const rangeLayout = preset?.rangeLayout === true;
-  // The sorted ranges alone suffice for the two aggregates. For the join,
-  // avoid collecting the small stations table into one build partition.
-  const optimizerText =
-    preset?.id === "hourly-peak-join"
-      ? "hash_join_single_partition_threshold = 0"
-      : "";
+  // Keep the same override when switching layouts so only the input changes.
+  let optimizerText = "";
+  if (preset?.id === "hourly-peak")
+    optimizerText = "subset_repartition_threshold = 0";
+  if (preset?.id === "hourly-peak-join")
+    optimizerText = "hash_join_single_partition_threshold = 0";
   return {
     rangeLayout,
     targetPartitions: rangeLayout ? "4" : "2",

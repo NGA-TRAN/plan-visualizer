@@ -9,6 +9,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import {
+  fullPlansPlugin,
+  prepareFullPlans,
+  stageFullPlans,
+  verifyFullPlans,
+  type FullPlans,
+} from "./full-plans-release.ts";
+import {
   checkApproval,
   verifyArchive,
   type Approval,
@@ -33,17 +40,35 @@ export type ReleasePlan = {
 // Only source-controlled releases. Never resolve a moving npm tag or
 // accept an override from an archive, CLI flag or environment variable.
 export function approvedPlan(): ReleasePlan {
+  const alpha3: Approval = {
+    version: "0.1.0-alpha.3",
+    url: "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.3.tgz",
+    sha256: "eed7af5523d614970140129a775cd8fb6cc2ad487fd68eb677955f1ca00c5ac6",
+    rights: {
+      decision:
+        "Apache-2.0, Tiny shop and Bike share v1; https://github.com/NGA-TRAN/plan-query-engine/releases/tag/v0.1.0-alpha.3",
+      approvedSha256:
+        "eed7af5523d614970140129a775cd8fb6cc2ad487fd68eb677955f1ca00c5ac6",
+      browserUseAndCaching: true,
+      publicReleaseAndForks: true,
+      datasetsAndPresets: true,
+      licenseSha256:
+        "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      noticeSha256:
+        "29fd6f1d3bdb6cfd48cd9b35eda69c9ec963bf45ba62c77392658a859541933d",
+    },
+  };
   return {
     active: {
-      version: "0.1.0-alpha.3",
-      url: "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.3.tgz",
+      version: "0.1.0-alpha.4",
+      url: "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.4.tgz",
       sha256:
-        "eed7af5523d614970140129a775cd8fb6cc2ad487fd68eb677955f1ca00c5ac6",
+        "6dd5bdb74d0adb2c0511c380a702c69d683ccedbe6e56c90de8813c885fd09dc",
       rights: {
         decision:
-          "Apache-2.0, Tiny shop and Bike share v1; https://github.com/NGA-TRAN/plan-query-engine/releases/tag/v0.1.0-alpha.3",
+          "Apache-2.0, Tiny shop and Bike share v1; https://github.com/NGA-TRAN/plan-query-engine/releases/tag/v0.1.0-alpha.4",
         approvedSha256:
-          "eed7af5523d614970140129a775cd8fb6cc2ad487fd68eb677955f1ca00c5ac6",
+          "6dd5bdb74d0adb2c0511c380a702c69d683ccedbe6e56c90de8813c885fd09dc",
         browserUseAndCaching: true,
         publicReleaseAndForks: true,
         datasetsAndPresets: true,
@@ -53,8 +78,8 @@ export function approvedPlan(): ReleasePlan {
           "29fd6f1d3bdb6cfd48cd9b35eda69c9ec963bf45ba62c77392658a859541933d",
       },
     },
-    // Both prior deployments (da5ac40 and 8a98a01) use the active alpha.3.
-    previous: [null, null],
+    // 7e1694f and fec7324 both load alpha.3.
+    previous: [alpha3, alpha3],
   };
 }
 
@@ -168,14 +193,21 @@ export function browserTestMode(site: string, release: Release) {
   return release.active ?? "disabled";
 }
 
-export function testRelease(release: Release, simulator: Simulator) {
+export function testRelease(
+  release: Release,
+  simulator: Simulator,
+  plans?: FullPlans,
+) {
   rejectPreview();
   verifySimulator("dist", simulator);
+  if (plans) verifyFullPlans("dist", plans);
   execFileSync("npm", ["run", "test:e2e"], {
     env: {
       ...process.env,
       QUERY_TEST_RELEASE: browserTestMode("dist", release),
       SIMULATOR_TEST_REVISION: simulator.active?.revision ?? "",
+      SIMULATOR_TEST_DIGEST: simulator.active?.digest ?? "",
+      FULL_PLANS_TEST_DATA: plans && JSON.stringify(plans.testData),
     },
     stdio: "inherit",
   });
@@ -271,6 +303,9 @@ function rejectPreview() {
     "LOCAL_SIMULATOR",
     "SIMULATOR_REVIEW",
     "SIMULATOR_TEST_REVISION",
+    "SIMULATOR_TEST_DIGEST",
+    "FULL_PLANS_REVIEW",
+    "FULL_PLANS_TEST_DATA",
   ]) {
     assert(!(key in process.env), "Unset all private preview variables");
   }
@@ -280,9 +315,14 @@ export async function buildRelease(
   site: string,
   release: Release,
   simulator: Simulator = { active: null, retained: [] },
+  plans?: FullPlans,
 ) {
   rejectPreview();
   const lessons = simulator.active;
+  if (plans) {
+    assert(lessons && !lessons.review);
+    assert.equal(plans.engine, release.active, "Wrong engine for Query Plans");
+  }
   if (lessons) {
     assert(release.active, "Simulator requires Query Engine");
     if (lessons.review) assert.equal(site, "build/simulator-review/site");
@@ -293,7 +333,10 @@ export async function buildRelease(
     base,
     logLevel: "error",
     build: { outDir: site },
-    plugins: lessons ? [lessonPlugin(lessons)] : [],
+    plugins: [
+      lessons && lessonPlugin(lessons),
+      plans && fullPlansPlugin(plans),
+    ],
     define: {
       __SIMULATOR_ENABLED__: !!lessons,
       __SIMULATOR_NOTICES__: JSON.stringify(
@@ -309,6 +352,7 @@ export async function buildRelease(
   });
   stageRelease(site, release);
   stageSimulator(site, simulator);
+  if (plans) stageFullPlans(site, plans);
 }
 
 if (import.meta.main) {
@@ -322,13 +366,18 @@ if (import.meta.main) {
     "Usage: node tools/query-release.ts build|test|verify|retain [prior-dist ...]",
   );
   assert.equal(process.env.GITHUB_PAGES, "true", "Expected GITHUB_PAGES=true");
-  const release = await prepareRelease(plan);
-  const simulator = await prepareSimulator(approvedSimulator());
-  if (action === "build") await buildRelease("dist", release, simulator);
-  else if (action === "test") testRelease(release, simulator);
+  const pins = approvedSimulator();
+  const [release, simulator, plans] = await Promise.all([
+    prepareRelease(plan),
+    prepareSimulator(pins),
+    plan.active && pins.active ? prepareFullPlans(plan.active) : undefined,
+  ]);
+  if (action === "build") await buildRelease("dist", release, simulator, plans);
+  else if (action === "test") testRelease(release, simulator, plans);
   else {
     if (action === "retain") retainHostAssets("dist", release, hosts);
     else verifySite("dist", release);
     verifySimulator("dist", simulator, true);
+    if (plans) verifyFullPlans("dist", plans, true);
   }
 }

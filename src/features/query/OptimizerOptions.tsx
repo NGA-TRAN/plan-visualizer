@@ -4,6 +4,7 @@ import type { parseOptimizer } from "./optimizer";
 
 type Props = {
   catalog: OptimizerSetting[];
+  presetId?: string;
   rangeLayout: boolean;
   text: string;
   parsed: ReturnType<typeof parseOptimizer>;
@@ -68,6 +69,7 @@ function SettingsReference({ catalog }: { catalog: OptimizerSetting[] }) {
 
 export function OptimizerOptions({
   catalog,
+  presetId,
   rangeLayout,
   text,
   parsed: { values, error },
@@ -125,6 +127,13 @@ export function OptimizerOptions({
             className="text-red-700 [overflow-wrap:anywhere] dark:text-red-300"
           >
             {error}
+          </p>
+        ) : presetId === "hourly-peak" &&
+          values.subset_repartition_threshold === 0 ? (
+          <p className="text-gray-700 dark:text-gray-200">
+            {rangeLayout
+              ? "A zero threshold lets DataFusion use station ranges when grouping by station and hour."
+              : "The same threshold is used for both layouts. Mixed partitions still need to shuffle counts by station and hour."}
           </p>
         ) : (
           rangeLayout &&
