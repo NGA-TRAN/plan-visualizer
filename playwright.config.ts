@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import {
   alpha,
+  fullPlansEnabled,
   simulatorEnabled,
   simulatorRevision,
   testSite,
@@ -29,6 +30,7 @@ export default defineConfig({
           "**/*.spec.ts",
           ...(alpha ? ["query-engine.dev.ts"] : []),
           ...(simulatorRevision ? ["simulator.dev.ts"] : []),
+          ...(fullPlansEnabled ? ["full-plans.dev.ts"] : []),
         ],
       }),
   fullyParallel: false,

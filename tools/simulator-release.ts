@@ -31,26 +31,40 @@ type Approval = {
 };
 type Pins = { active: Approval | null; retained: Approval[] };
 
-const releases = "https://github.com/NGA-TRAN/plan-simulator/releases";
+export const releases = "https://github.com/NGA-TRAN/plan-simulator/releases";
 
 // Set only after review of the exact bytes, provenance and distribution rights.
 // Retain additional versions used by the previous two successful hosts.
 export function approvedSimulator(): Pins {
-  const revision = "3f431a80a50b5236be4bcd6c4cdabdc256f222be";
+  const revision = "c1835bbe06494d1fce1a38d932869a51d7fcf411";
+  const alpha1 = "3f431a80a50b5236be4bcd6c4cdabdc256f222be";
   return {
     active: {
       revision,
       sha256:
-        "f98fb8099d0c10c3f31884e87d5cfede4a2336c554506279421e8216fc57b3aa",
+        "bc76b08427d317530cd743cb5098fd514d27de872368d5262c7ec475500ae619",
       rights: {
-        decision: `Apache-2.0, Basic Operators Alpha 1; ${releases}/tag/operators-${revision}`,
+        decision: `Apache-2.0, Basic Operators Alpha 2; ${releases}/tag/operators-${revision}`,
         approvedSha256:
-          "f98fb8099d0c10c3f31884e87d5cfede4a2336c554506279421e8216fc57b3aa",
+          "bc76b08427d317530cd743cb5098fd514d27de872368d5262c7ec475500ae619",
         browserUseAndCaching: true,
         publicReleaseAndForks: true,
       },
     },
-    retained: [],
+    retained: [
+      {
+        revision: alpha1,
+        sha256:
+          "f98fb8099d0c10c3f31884e87d5cfede4a2336c554506279421e8216fc57b3aa",
+        rights: {
+          decision: `Apache-2.0, Basic Operators Alpha 1; ${releases}/tag/operators-${alpha1}`,
+          approvedSha256:
+            "f98fb8099d0c10c3f31884e87d5cfede4a2336c554506279421e8216fc57b3aa",
+          browserUseAndCaching: true,
+          publicReleaseAndForks: true,
+        },
+      },
+    ],
   };
 }
 
@@ -100,7 +114,7 @@ export function lessonBundle(
 type Bundle = ReturnType<typeof lessonBundle>;
 export type Simulator = { active: Bundle | null; retained: Bundle[] };
 
-async function download(url: string) {
+export async function download(url: string) {
   // Public release assets redirect to GitHub's asset CDN. Never use a token.
   const response = await fetch(url, {
     credentials: "omit",

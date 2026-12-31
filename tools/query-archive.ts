@@ -51,21 +51,18 @@ export const runtime = [
   "plan_query_engine_bg.wasm",
 ];
 
-// Only a small, flat POSIX ustar subset. Never extract paths to disk or
+// Only a small, allowlisted POSIX ustar subset. Never extract paths to disk or
 // execute package code. Reject aliases, extensions (including PAX/GNU path
 // overrides), links, duplicate entries and data after the end marker.
-function unpack(input: Buffer) {
-  const expected = new Set([
-    ...runtime,
-    "index.d.ts",
-    "queryApi.d.ts",
-    "package.json",
-    "manifest.json",
-    "LICENSE",
-    "NOTICE",
-    "README.md",
-  ]);
-  const data = gunzipSync(input, { maxOutputLength: 96 * 1024 * 1024 });
+export function unpackUstar(
+  input: Buffer,
+  prefix: string,
+  members: string[],
+  maxOutputLength: number,
+  optional: string[] = [],
+) {
+  const expected = new Set([...members, ...optional]);
+  const data = gunzipSync(input, { maxOutputLength });
   const files = new Map<string, Buffer>();
   const block = 512;
   const zero = Buffer.alloc(block);
@@ -84,9 +81,9 @@ function unpack(input: Buffer) {
       "Unexpected prefix",
     );
     const name = h.toString("latin1", 0, 100).replace(/\0+$/, "");
-    const key = name.slice("package/".length);
+    const key = name.slice(prefix.length);
     assert(
-      name.startsWith("package/") && expected.delete(key),
+      name.startsWith(prefix) && expected.delete(key),
       `Unexpected member: ${name}`,
     );
     const octal = (start: number, end: number) => {
@@ -104,8 +101,7 @@ function unpack(input: Buffer) {
     assert(data.subarray(pos + size, next).every((b) => b === 0));
     pos = next;
   }
-  // README presence depends on the package version, checked below.
-  expected.delete("README.md");
+  for (const name of optional) expected.delete(name);
   assert.equal(expected.size, 0, `Missing members: ${[...expected]}`);
   assert(data.length % block === 0 && data.length >= pos + 2 * block);
   assert(
@@ -127,7 +123,21 @@ type Candidate = {
 function readPackage(input: Buffer, expected: string, pin?: Candidate) {
   assert(input.length <= 64 * 1024 * 1024, "Archive too large");
   assert.equal(sha256(input), expected, "Archive digest mismatch");
-  const files = unpack(input);
+  const files = unpackUstar(
+    input,
+    "package/",
+    [
+      ...runtime,
+      "index.d.ts",
+      "queryApi.d.ts",
+      "package.json",
+      "manifest.json",
+      "LICENSE",
+      "NOTICE",
+    ],
+    96 * 1024 * 1024,
+    ["README.md"], // Required except on alpha.1, checked below.
+  );
   const text = (name: string) =>
     new TextDecoder("utf-8", { fatal: true }).decode(files.get(name));
   const pkg = JSON.parse(text("package.json"));

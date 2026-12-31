@@ -423,7 +423,7 @@ test("Bike share runs separately from Tiny shop without external data", async ({
     const results = page.getByRole("table", { name: "Query results" });
     await expect(results.getByRole("cell").first()).toBeVisible();
     if ((await preset.inputValue()) === "long-mornings") {
-      await expect(results.getByRole("cell")).toHaveText(["277", "23686"]);
+      await expect(results.getByRole("cell")).toHaveText(["1382", "118163"]);
     }
     if (/\bjoin\b/i.test(query)) {
       await page.getByRole("button", { name: "Visualize plan" }).click();
@@ -481,7 +481,7 @@ test("changing dataset cancels a pending query and restores independent drafts",
   await draft.fill("SELECT COUNT(*) FROM rides");
   await run.click();
   const results = page.getByRole("table", { name: "Query results" });
-  await expect(results.getByRole("cell")).toHaveText(["16384"]);
+  await expect(results.getByRole("cell")).toHaveText(["81920"]);
   await dataset.selectOption("tiny-shop");
   await expect(draft).toHaveValue(sql);
   await expect(results).toHaveCount(0);
@@ -514,9 +514,14 @@ test("Bike share exposes both layouts above the draft and lets users override a 
   await expect(sample).toHaveValue("hourly-peak");
   await expect(ranges).toBeChecked();
   await expect(page.getByLabel("Target partitions")).toHaveValue("4");
-  await expect(page.getByLabel("Optimizer settings")).toHaveValue("");
+  await expect(page.getByLabel("Optimizer settings")).toHaveValue(
+    "subset_repartition_threshold = 0",
+  );
   const peakSql = await draft.inputValue();
   await mixed.check();
+  await expect(page.getByLabel("Optimizer settings")).toHaveValue(
+    "subset_repartition_threshold = 0",
+  );
   await expect(draft).toHaveValue(peakSql);
   await expect(sample).toHaveValue("hourly-peak");
   await expect(mixed).toBeChecked();
@@ -583,7 +588,7 @@ test("Bike share sample settings depend on the selected sample, not the previous
   const joinOverride = "hash_join_single_partition_threshold = 0";
   const draft = page.getByLabel("SQL draft");
   const summary = page.getByText(/DataFusion optimizer/);
-  await summary.click();
+  await expect(settings).toBeVisible();
   await page.getByLabel("Batch size").fill("256");
   await page.getByLabel("Preview rows").fill("12");
   await expect(restore).toHaveCount(0);
@@ -602,8 +607,12 @@ test("Bike share sample settings depend on the selected sample, not the previous
   await sample.selectOption("hourly-peak");
   await expect(ranges).toBeChecked();
   await expect(target).toHaveValue("4");
-  await expect(summary).toContainText("defaults");
-  await expect(settings).toBeHidden();
+  await expect(summary).toContainText("1 override");
+  await expect(settings).toHaveValue("subset_repartition_threshold = 0");
+  await page.getByRole("button", { name: "DataFusion defaults" }).click();
+  await expect(settings).toHaveValue("");
+  await restore.click();
+  await expect(settings).toHaveValue("subset_repartition_threshold = 0");
   await sample.selectOption("hourly-peak-join");
   const sampleSql = await draft.inputValue();
   await expect(settings).toBeVisible();
@@ -644,7 +653,6 @@ test("optimizer text validates each line before running and preserves the draft"
   await page.goto("./?tool=query");
   const dataset = page.getByLabel("Dataset");
   await dataset.selectOption("bike-share");
-  await page.getByText(/DataFusion optimizer/).click();
   const editor = page.getByLabel("Optimizer settings");
   const run = page.getByRole("button", { name: "Run", exact: true });
   const error = page.getByRole("alert");
@@ -714,8 +722,9 @@ test("the optimizer reference and editor follow the loaded engine's catalog", as
     ).toBeUndefined();
     await expect(editor).toHaveCount(0);
     await dataset.selectOption("bike-share");
+  } else {
+    await page.getByText(/DataFusion optimizer/).click();
   }
-  await page.getByText(/DataFusion optimizer/).click();
   await page.getByText("Supported settings", { exact: true }).click();
   const list = page.getByRole("list", { name: "Supported settings" });
   await expect(list.getByRole("listitem")).toHaveCount(catalog?.length ?? 5);
@@ -931,7 +940,7 @@ test("catalog shows input partitions and per-partition order independent of targ
   await layout
     .getByRole("radio", { name: "2 mixed-station partitions" })
     .check();
-  await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
+  await expect(schema.getByText("81,920 rows · 2 partitions")).toBeVisible();
   await expect(schema.locator("details[open]")).toHaveCount(0);
   await schema.getByText("Relationships (3)").click();
   await expect(
@@ -943,7 +952,7 @@ test("catalog shows input partitions and per-partition order independent of targ
   ).toBeVisible();
   await layout.getByRole("radio", { name: "4 sorted station ranges" }).check();
   await page.getByLabel("Target partitions").fill("8");
-  await expect(schema.getByText("16,384 rows · 4 partitions")).toBeVisible();
+  await expect(schema.getByText("81,920 rows · 4 partitions")).toBeVisible();
   await expect(schema.getByText("24 rows · 4 partitions")).toBeVisible();
   await expect(
     schema.getByText("Range partitioned by station_id"),
@@ -957,14 +966,18 @@ test("catalog shows input partitions and per-partition order independent of targ
   const details = schema.getByRole("group", {
     name: "rides partition details",
   });
-  await expect(details.getByText("7,021 rows")).toBeHidden();
+  await expect(details.getByText("23,405 rows")).toBeHidden();
   await details.getByText("Partition details").click();
-  await expect(details.getByText("P0 · < 7")).toBeVisible();
-  await expect(details.getByText("P1 · 7 to < 13")).toBeVisible();
-  await expect(details.getByText("P3 · ≥ 19")).toBeVisible();
-  await expect(details.getByText("7,021 rows")).toBeVisible();
+  await expect(details.getByText("P0 · < 3")).toBeVisible();
+  await expect(details.getByText("P1 · 3 to < 9")).toBeVisible();
+  await expect(details.getByText("P2 · 9 to < 16")).toBeVisible();
+  await expect(details.getByText("P3 · ≥ 16")).toBeVisible();
+  await expect(details.getByText("23,405 rows")).toBeVisible();
   await expect(
-    details.getByText("28 batches · 27 × 256 + 109 rows"),
+    details.getByText("23 batches · 22 × 1,024 + 877 rows"),
+  ).toBeVisible();
+  await expect(
+    details.getByText("21 batches · 20 × 1,024 + 2 rows"),
   ).toBeVisible();
   await schema.getByText("stations", { exact: true }).click();
   await expect(schema.getByText("Range partitioned by id")).toBeVisible();
@@ -972,12 +985,12 @@ test("catalog shows input partitions and per-partition order independent of targ
   await layout
     .getByRole("radio", { name: "2 mixed-station partitions" })
     .check();
-  await expect(schema.getByText("16,384 rows · 2 partitions")).toBeVisible();
+  await expect(schema.getByText("81,920 rows · 2 partitions")).toBeVisible();
   await expect(schema.getByText("24 rows · 1 partition")).toBeVisible();
   await expect(
     schema.getByText(/partitioned by|Sorted within|station_id ASC/i),
   ).toHaveCount(0);
-  await expect(schema.getByText("8 batches · 8 × 1,024 rows")).toHaveCount(2);
+  await expect(schema.getByText("40 batches · 40 × 1,024 rows")).toHaveCount(2);
 });
 
 test("range samples use declared order; changing settings or layout changes the real plan", async ({

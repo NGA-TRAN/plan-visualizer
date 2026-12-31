@@ -89,6 +89,26 @@ Keep additional approved bundles needed by the previous two deployments in
 `active` to `null` and keep those bundles for open tabs. Disable Simulator
 before disabling Query Engine.
 
+## Simulator Query Plans
+
+`full-plans-release.ts` pins Query Plans separately from Basic Operators.
+The Pages command fetches the archive and its `.sha256` sidecar from
+`query-plans-<revision>` without credentials. Verify the archive digest before
+opening it, then the independent `bundle/SHA256SUMS` digest, exact member list,
+revision, embedding contract, engine provenance, SQL and plan evidence.
+Both digests must be reviewed when replacing the release.
+
+Only the lazy lesson, catalog metadata and three attribution files belong in
+the site. Serve `LICENSE`, `NOTICE` and the supplemental `SAMPLE_NOTICE.txt`
+as text under `full-plans/<revision>/`. Never stage the archive, declarations
+or evidence directory. Browser tests run the pinned engine independently and
+compare both native plans and complete results against that evidence.
+
+This is the first Query Plans revision. Before changing or disabling it,
+retain the notices for any revision still needed by the two previous hosts
+and update the retained-panel check. Never silently reuse a lesson with a
+different engine or settings profile.
+
 ## Deployment sequence
 
 1. Pin the active approval and any additional runtimes from the **two previous

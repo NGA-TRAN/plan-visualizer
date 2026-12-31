@@ -12,10 +12,17 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { Maximize2, Minimize2 } from "lucide-react";
-import { createBrowserRouter, Outlet, useLocation } from "react-router-dom";
+import { ArrowLeft, Maximize2, Minimize2 } from "lucide-react";
+import {
+  createBrowserRouter,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from "react-router-dom";
 import queryPanelUrl from "virtual:query-panel-url";
 import simulatorPanelUrl from "virtual:simulator-panel-url";
+import fullPlansPanelUrl from "virtual:full-plans-panel-url";
 import { AlphaToolLabel } from "@/features/navigation/components/AlphaToolLabel";
 import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
 import { activeTool } from "@/features/navigation/toolRoutes";
@@ -90,14 +97,32 @@ class ToolBoundary extends Component<
 
 function LocalWorkspace() {
   const location = useLocation();
+  const navigate = useNavigate();
   const tool = activeTool(location);
   const query = tool?.id === "query";
   const simulator = __SIMULATOR_ENABLED__ && tool?.id === "simulator";
+  const [lastPlans, setLastPlans] = useState(false);
+  const view = new URLSearchParams(location.search).get("view");
+  const navigation = useNavigationType();
+  // A fresh sidebar visit resumes the last mode. Record it in this history
+  // entry so Back to an earlier plain Simulator URL still means Basic.
+  const resumePlans = !view && lastPlans && navigation === "PUSH";
+  const plans =
+    __FULL_PLANS_ENABLED__ && simulator && (view === "plans" || resumePlans);
+  useEffect(() => {
+    if (__FULL_PLANS_ENABLED__ && simulator && resumePlans) {
+      navigate("/?tool=simulator&view=plans", { replace: true });
+    }
+  }, [navigate, simulator, resumePlans]);
+  if (simulator && plans !== lastPlans) setLastPlans(plans);
+  const basic = simulator && !plans;
   const [visitedQuery, setVisitedQuery] = useState(query);
-  const [visitedSimulator, setVisitedSimulator] = useState(simulator);
+  const [visitedSimulator, setVisitedSimulator] = useState(basic);
+  const [visitedPlans, setVisitedPlans] = useState(plans);
   const [sharedHash, setSharedHash] = useState(location.hash);
   if (query && !visitedQuery) setVisitedQuery(true);
-  if (simulator && !visitedSimulator) setVisitedSimulator(true);
+  if (basic && !visitedSimulator) setVisitedSimulator(true);
+  if (plans && !visitedPlans) setVisitedPlans(true);
   // Don't reload a shared plan over subsequent edits on browser Back.
   if (!tool && sharedHash !== location.hash) setSharedHash(location.hash);
 
@@ -116,10 +141,81 @@ function LocalWorkspace() {
           />
         </div>
       )}
-      {__SIMULATOR_ENABLED__ && visitedSimulator && (
-        <div hidden={!simulator}>
+      {__FULL_PLANS_ENABLED__ && simulator && (
+        <div
+          role="group"
+          aria-label="Simulator mode"
+          className="mb-3 flex flex-wrap items-center gap-1"
+        >
+          {(["basic", "plans"] as const).map((mode) => {
+            const selected = mode === "plans" ? plans : basic;
+            return (
+              <Button
+                key={mode}
+                size="sm"
+                variant={selected ? "primary" : "secondary"}
+                aria-pressed={selected}
+                onClick={() => {
+                  if (!selected) navigate(`/?tool=simulator&view=${mode}`);
+                }}
+              >
+                {mode === "plans" ? "Query Plans" : "Basic Operators"}
+              </Button>
+            );
+          })}
+          {plans && typeof location.state?.navigationRequestId === "string" && (
+            <Button
+              size="sm"
+              variant="ghost"
+              leftIcon={<ArrowLeft size={14} aria-hidden />}
+              title="Return to the query and results you started from"
+              onClick={() => navigate(-1)}
+            >
+              Back to query
+            </Button>
+          )}
+          {plans && (
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 sm:ml-auto dark:text-gray-400">
+              Build {__FULL_PLANS_REVISION__.slice(0, 7)}
+              {[
+                ["LICENSE", "Query Plans license"],
+                ["NOTICE", "Query Plans notices"],
+                ["SAMPLE_NOTICE", "Sample attribution"],
+              ].map(([name, label]) => (
+                <a
+                  key={name}
+                  className="underline"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={`${import.meta.env.BASE_URL}full-plans/${__FULL_PLANS_REVISION__}/${name}.txt`}
+                >
+                  {label}
+                </a>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
+      {__FULL_PLANS_ENABLED__ && visitedPlans && (
+        <div hidden={!plans}>
           <ToolBoundary
-            active={simulator}
+            active={plans}
+            source={fullPlansPanelUrl}
+            unavailable={(retry) => (
+              <div role="alert" className="text-sm dark:text-gray-100">
+                Could not load Query Plans.{" "}
+                <Button size="sm" onClick={retry}>
+                  Retry
+                </Button>
+              </div>
+            )}
+          />
+        </div>
+      )}
+      {__SIMULATOR_ENABLED__ && visitedSimulator && (
+        <div hidden={!basic}>
+          <ToolBoundary
+            active={basic}
             source={simulatorPanelUrl}
             unavailable={(retry) => (
               <div className="space-y-3 text-sm text-gray-900 dark:text-gray-100">

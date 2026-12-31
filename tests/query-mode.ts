@@ -26,8 +26,12 @@ export const simulatorEnabled =
   !!simulatorRevision || process.env.LOCAL_SIMULATOR === "true";
 const candidateReview = process.env.QUERY_CANDIDATE_REVIEW === "true";
 if (candidateReview) assert(release && alpha && !simulatorEnabled);
-export const testSite = candidateReview
-  ? "build/query-review/site"
-  : simulatorReview
-    ? "build/simulator-review/site"
-    : "dist";
+export const fullPlansEnabled = !!process.env.FULL_PLANS_TEST_DATA;
+if (fullPlansEnabled) assert(simulatorRevision && !simulatorReview);
+export const testSite = process.env.FULL_PLANS_REVIEW
+  ? "build/full-plans-review/site"
+  : candidateReview
+    ? "build/query-review/site"
+    : simulatorReview
+      ? "build/simulator-review/site"
+      : "dist";

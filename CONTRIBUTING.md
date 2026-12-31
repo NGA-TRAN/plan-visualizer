@@ -81,11 +81,14 @@ GITHUB_PAGES=true node tools/query-release.ts test
 GITHUB_PAGES=true node node_modules/vite/bin/vite.js preview --host 127.0.0.1
 ```
 
-The build downloads the Query Engine npm archive and the five Basic Operators
-assets from [plan-simulator releases](https://github.com/NGA-TRAN/plan-simulator/releases)
+The build downloads the Query Engine npm archive, plus the five Basic Operators
+assets and the Query Plans archive and checksum from
+[plan-simulator releases](https://github.com/NGA-TRAN/plan-simulator/releases)
 without credentials. No Simulator npm package or sibling checkout is needed.
 In **Plan Simulator (Alpha)**, try **Next event** on Scan, then choose Hash Join.
 Switch tools and return to check that the lesson stays paused at your position.
+In **Query Plans**, compare layouts and open a plan tree on each side.
+Try **Open in Query Engine** from each layout and **Back to Simulator**.
 See [release checks](tools/QUERY_RELEASE.md) for digest and rollback rules.
 
 ### Optional local Query Engine (Alpha)

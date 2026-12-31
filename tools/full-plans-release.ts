@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import type { Plugin } from "vite";
+import {
+  dataFusionVersion,
+  unpackUstar,
+  type Approval,
+} from "./query-archive.ts";
+import { download, releases } from "./simulator-release.ts";
+
+// Apache-2.0, Query Plans Alpha 1 including the Bike share sample.
+// https://github.com/NGA-TRAN/plan-simulator/releases/tag/query-plans-a785f33414df5e2a61990d11cb57084c6b87d969
+const revision = "a785f33414df5e2a61990d11cb57084c6b87d969";
+const name = "query-plans-alpha.1";
+const archiveSha =
+  "dcfa600c6ba599cacc5df0968562cb5374effcac59dcc5d972ee11e6bd4657d5";
+const sumsSha =
+  "20869007ae9a9a9cfa03fb13c95d0ade8df59305ac23db9e3d46515e4f73fd6a";
+const manifest = "full-plans.manifest.json";
+const members = [
+  "LICENSE",
+  "NOTICE",
+  "REVISION",
+  "full-plans.js",
+  "full-plans.d.ts",
+  manifest,
+  "evidence/hourly-peak/original.txt",
+  "evidence/hourly-peak/ranges.txt",
+  "evidence/hourly-peak/result.json",
+];
+const sha = (bytes: Buffer | string) =>
+  createHash("sha256").update(bytes).digest("hex");
+
+export async function prepareFullPlans(engine: Approval, get = download) {
+  const url = `${releases}/download/query-plans-${revision}/${name}.tar.gz`;
+  const [archive, sidecar] = await Promise.all([
+    get(url),
+    get(`${url}.sha256`),
+  ]);
+  assert.equal(
+    sidecar.toString().trimEnd(),
+    `${archiveSha}  ${name}.tar.gz`,
+    "Query Plans sidecar mismatch",
+  );
+  return verifyFullPlansArchive(archive, engine);
+}
+
+export function verifyFullPlansArchive(archive: Buffer, engine: Approval) {
+  assert.equal(sha(archive), archiveSha, "Query Plans archive digest mismatch");
+  const files = unpackUstar(
+    archive,
+    `${name}/`,
+    [
+      "RELEASE.md",
+      "release.json",
+      "SHA256SUMS",
+      "SAMPLE_NOTICE.txt",
+      "bundle/SHA256SUMS",
+      ...members.map((file) => `bundle/${file}`),
+    ],
+    2 * 1024 * 1024,
+  );
+  const bundle = (file: string) => files.get(`bundle/${file}`)!;
+  const sums = bundle("SHA256SUMS");
+  assert.equal(sha(sums), sumsSha, "Query Plans checksum list mismatch");
+  const remaining = new Set(members);
+  for (const line of sums.toString().trimEnd().split("\n")) {
+    const [digest, file] = line.split("  ");
+    assert(remaining.delete(file), `Unexpected checksum: ${file}`);
+    assert.equal(sha(bundle(file)), digest, file);
+  }
+  assert.equal(remaining.size, 0);
+  assert.equal(bundle("REVISION").toString().trim(), revision);
+  const code = bundle("full-plans.js").toString();
+  assert.match(code, /FullPlanLesson/);
+  assert.doesNotMatch(
+    code,
+    /\.wasm\b|sourceMappingURL=|\/Users\/|\/home\/|\.local\//,
+  );
+  const { schemaVersion, embeddingApiVersion, lessons } = JSON.parse(
+    bundle(manifest).toString(),
+  );
+  assert.equal(schemaVersion, 1);
+  assert.equal(embeddingApiVersion, 1);
+  assert.equal(lessons.length, 1);
+  const lesson = lessons[0];
+  assert.equal(lesson.id, "bike-share-hourly-peak");
+  assert.equal(lesson.sampleVersion, 1);
+  assert.deepEqual(lesson.dataset, { id: "bike-share", version: "1" });
+  assert.equal(lesson.presetId, "hourly-peak");
+  assert.equal(lesson.rideCount, 81920);
+  assert.equal(lesson.defaultLayout, "ranges");
+  assert.deepEqual(lesson.settingsProfile, {
+    id: "hourly-peak-df56-v2",
+    targetPartitions: 4,
+    batchSize: 1024,
+    previewRows: 50,
+    optimizer: { subset_repartition_threshold: 0 },
+  });
+  const { provenance, sql } = lesson;
+  assert.equal(provenance.package, "plan-query-engine");
+  assert.equal(provenance.runtime, "browser-wasm");
+  assert.equal(provenance.action, "run");
+  assert.equal(provenance.packageSha256, engine.sha256);
+  assert.equal(provenance.packageVersion, engine.version);
+  assert.equal(provenance.dataFusionVersion, dataFusionVersion);
+  assert.equal(provenance.queryApiVersion, 1);
+  assert.equal(sha(sql.text), sql.sha256);
+  assert.equal(Buffer.byteLength(sql.text), sql.bytes);
+  assert.equal(lesson.layouts.length, 2);
+  for (const id of ["original", "ranges"]) {
+    const layout = lesson.layouts.find(
+      (item: { id: string }) => item.id === id,
+    );
+    assert.equal(layout?.rangeLayout, id === "ranges");
+    assert.equal(sha(bundle(layout.physicalPlan)), layout.physicalPlanSha256);
+  }
+  assert.equal(sha(bundle(lesson.result)), lesson.resultSha256);
+
+  const notices = new Map([
+    ["LICENSE.txt", bundle("LICENSE")],
+    ["NOTICE.txt", bundle("NOTICE")],
+    ["SAMPLE_NOTICE.txt", files.get("SAMPLE_NOTICE.txt")!],
+  ]);
+  // Pass the native evidence only to Playwright, never to the shipped site.
+  const testData = Object.fromEntries(
+    [...files]
+      .filter(
+        ([file]) =>
+          file === "SAMPLE_NOTICE.txt" ||
+          (file.startsWith("bundle/") &&
+            !file.endsWith(".js") &&
+            !file.endsWith(".ts")),
+      )
+      .map(([file, bytes]) => [
+        file.replace(/^bundle\//, ""),
+        bytes.toString(),
+      ]),
+  );
+  return { revision, lessons, code, notices, testData, engine: engine.sha256 };
+}
+
+export type FullPlans = ReturnType<typeof verifyFullPlansArchive>;
+
+export function fullPlansPlugin(plans: FullPlans): Plugin {
+  const id = "virtual:full-plans";
+  return {
+    name: "approved-query-plans",
+    config: () => ({
+      define: {
+        __FULL_PLANS_ENABLED__: true,
+        __FULL_PLANS_REVISION__: JSON.stringify(plans.revision),
+        __FULL_PLAN_CATALOG__: JSON.stringify(plans.lessons),
+      },
+    }),
+    resolveId(source) {
+      if (source === id) return `\0${id}`;
+    },
+    load(source) {
+      if (source === `\0${id}`) return plans.code;
+    },
+  };
+}
+
+export function stageFullPlans(site: string, plans: FullPlans) {
+  const root = join(site, "full-plans");
+  mkdirSync(root);
+  mkdirSync(join(root, plans.revision));
+  for (const [file, bytes] of plans.notices)
+    writeFileSync(join(root, plans.revision, file), bytes, { flag: "wx" });
+  verifyFullPlans(site, plans);
+}
+
+export function verifyFullPlans(
+  site: string,
+  plans: FullPlans,
+  retained = false,
+) {
+  const root = join(site, "full-plans");
+  assert(lstatSync(root).isDirectory());
+  assert.deepEqual(readdirSync(root), [plans.revision]);
+  const dir = join(root, plans.revision);
+  assert(lstatSync(dir).isDirectory());
+  assert.deepEqual(readdirSync(dir).sort(), [...plans.notices.keys()].sort());
+  for (const [file, bytes] of plans.notices) {
+    const path = join(dir, file);
+    assert(lstatSync(path).isFile() && readFileSync(path).equals(bytes), file);
+  }
+  assert.doesNotMatch(
+    readFileSync(join(site, "sw.js"), "utf8"),
+    /FullPlansPanel-|fullPlans-|full-plans\//,
+  );
+  const assets = join(site, "assets");
+  const panels = readdirSync(assets).filter((file) =>
+    /^FullPlansPanel-.*\.js$/.test(file),
+  );
+  assert(
+    panels.length && (retained || panels.length === 1),
+    "Unexpected Query Plans panels",
+  );
+  for (const panel of panels) {
+    assert(
+      readFileSync(join(assets, panel), "utf8").includes(plans.revision),
+      "Unapproved Query Plans revision",
+    );
+  }
+}

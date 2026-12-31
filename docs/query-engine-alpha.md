@@ -38,19 +38,26 @@ ORDER BY total DESC;
 ```
 
 Change `20` to `40` and compare the groups. Then try **Bike share**.
+Query Engine `0.1.0-alpha.4` generates 81,920 rides. The dataset is still
+`bike-share` v1, so use the engine version to reproduce a previous example.
 Below **Dataset**, use **Data layout** to compare two ways of organizing the
 same rows without changing your SQL, target partitions or optimizer settings:
 
-- **2 mixed-station partitions**: `rides` has two groups of 8,192 rows
+- **2 mixed-station partitions**: `rides` has two groups of 40,960 rows
   each. Both contain rides from many stations. No partition key or sort order
   is declared. All 24 stations are in a single `stations` partition.
 - **4 sorted station ranges**: `rides` and `stations` are split at station
-  IDs 7, 13 and 19. Within each partition, rides are sorted by `station_id`,
+  IDs 3, 9 and 16. Within each partition, rides are sorted by `station_id`,
   then `start_hour`. This does not guarantee SQL result order.
 
-Bike share opens with **Peak hour counts · two aggregates**, which uses
-DataFusion defaults. Select **Explain**, switch to **2 mixed-station
-partitions** and select **Explain** again to compare the plans.
+Bike share opens with **Peak hour counts · two aggregates**. Both layouts
+use `subset_repartition_threshold = 0`, four target partitions and an
+initial batch size of 1,024. Select **Explain**, switch to **2 mixed-station
+partitions** and select **Explain** again. The sorted layout keeps each
+station together, so the two aggregates can finish groups as keys change.
+The mixed layout uses two `RepartitionExec` operators. Its scan assigns
+the 80 existing batches to four scan partitions during planning; this is
+not a third shuffle.
 
 Both **Peak hour counts** samples start with four sorted station ranges and
 four target partitions. The second, **aggregate → join → aggregate**, opens
@@ -96,6 +103,17 @@ output is marked **Previous**.
 **Engine license** and **Engine notices** cover the SQL engine. The sidebar’s
 **Third-party notices** cover Plan Visualizer itself.
 
-Plans and aggregate metrics are not recordings of execution. Plan Simulator
-teaches individual operators with built-in examples; it does not replay
-Query Engine results.
+### Simulate the sample plan
+
+With **Peak hour counts · two aggregates**, select **Simulate sample plan**
+to open the predefined physical plan for the selected layout. The button
+appears only when the SQL and plan settings match the lesson. Preview rows
+can differ. Simulation models how operators process data; it does not execute
+SQL, replay measured events or simulate arbitrary edited queries.
+
+In **Query Plans**, compare layouts or open **Plan tree** to inspect an
+operator. **Back to query** returns to the draft and results you started with.
+**Open in Query Engine** instead opens a separate editable example for the
+chosen layout. Select **Run** or **Explain** when ready. Use **My query** to
+return to your own draft, or **Back to Simulator** to resume the paused lesson.
+These workspaces last until you refresh or close the tab.

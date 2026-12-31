@@ -9,6 +9,17 @@ const picker = (page: Page) =>
 const time = (page: Page) =>
   page.getByRole("slider", { name: "Simulation time" });
 
+// Alpha 1 requires Apply. Alpha 2 changes settings immediately.
+async function applySettings(page: Page) {
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  if (
+    simulatorRevision &&
+    simulatorRevision !== "3f431a80a50b5236be4bcd6c4cdabdc256f222be"
+  )
+    await expect(apply).toHaveCount(0);
+  else await apply.click();
+}
+
 async function finishLesson(page: Page) {
   const slider = time(page);
   await slider.fill((await slider.getAttribute("max"))!);
@@ -178,7 +189,7 @@ test("Filter keeps the predicate, inspector and paused position across tool chan
   await page.goto("./?tool=simulator");
   await picker(page).selectOption("filter-exec");
   await page.getByLabel("Compare amount").selectOption("IS NULL");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await applySettings(page);
   await time(page).fill("2");
   await page
     .getByRole("link", { name: "Plan Visualizer", exact: true })
@@ -196,12 +207,11 @@ test("the lesson runtime supports partitioned TopK and ordered OFFSET", async ({
   page,
 }) => {
   await page.goto("./?tool=simulator");
-  const apply = page.getByRole("button", { name: "Apply", exact: true });
   const fetch = page.getByLabel("Fetch", { exact: true });
   await picker(page).selectOption("sort-exec");
   await page.getByLabel("Partitions", { exact: true }).selectOption("2");
   await fetch.selectOption("3");
-  await apply.click();
+  await applySettings(page);
   await expect(page.getByTestId("sort-buffer")).toHaveCount(2);
   await expect(page.getByTestId("sort-lesson")).toContainText("TopK");
   await finishLesson(page);
@@ -210,7 +220,7 @@ test("the lesson runtime supports partitioned TopK and ordered OFFSET", async ({
   await picker(page).selectOption("sort-preserving-merge-exec");
   await page.getByLabel("Skip", { exact: true }).selectOption("2");
   await fetch.selectOption("3");
-  await apply.click();
+  await applySettings(page);
   await expect(page.getByTestId("flow-operator")).toHaveCount(3);
   await finishLesson(page);
   await expect(page.getByTestId("merge-row-count")).toHaveText("5");
@@ -378,6 +388,11 @@ test("Scan needs no engine and Hash Join loads only the lesson runtime", async (
   context,
 }) => {
   const requests: string[] = [];
+  const bindings: string[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/datafusion/"))
+      bindings.push(response.headers()["content-type"] ?? "");
+  });
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (/\/query-engine\/|QueryPanel-|\/datafusion\//.test(path))
@@ -400,6 +415,16 @@ test("Scan needs no engine and Hash Join loads only the lesson runtime", async (
     "plan_sim_datafusion_bg.wasm",
   ]);
   if (simulatorRevision) {
+    if (!simulatorReview) {
+      const digest = process.env.SIMULATOR_TEST_DIGEST;
+      expect(digest).toMatch(/^[a-f0-9]{64}$/);
+      for (const path of requests)
+        expect(path).toContain(`/simulator/${digest}/datafusion/`);
+      expect(bindings).toEqual([
+        expect.stringMatching(/javascript/),
+        expect.stringMatching(/^application\/wasm/),
+      ]);
+    }
     for (const path of requests)
       expect(path).toMatch(
         /^\/plan-visualizer\/simulator\/[0-9a-f]{64}\/datafusion\//,

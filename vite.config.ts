@@ -12,10 +12,8 @@ const base = process.env.GITHUB_PAGES === 'true' ? '/plan-visualizer/' : '/'
 
 // Give the browser the actual chunk URL so an explicit retry can use a
 // fresh module URL without duplicating the panel or reloading the editor.
-function panelUrl(tool: 'query' | 'simulator'): Plugin {
+function panelUrl(tool: string, source: string, flag: string): Plugin {
   const id = `virtual:${tool}-panel-url`
-  const source = tool === 'query' ? 'src/features/query/QueryPanel.tsx' : 'src/features/simulator/SimulatorPanel.tsx'
-  const flag = tool === 'query' ? '__LOCAL_QUERY_ENGINE__' : '__SIMULATOR_ENABLED__'
   let mode: 'serve' | 'build' | undefined
   return {
     name: `${tool}-panel-url`,
@@ -106,15 +104,16 @@ export default defineConfig((env) => {
     // Vite compiles fs.deny before configResolved. Preserve the Vite 7 defaults
     // when adding the private staging directory to non-Simulator dev servers.
     server: {
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/build/simulator-review/**',
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/build/simulator-review/**', '**/build/full-plans-review/**',
         ...(!simulator ? ['**/build/simulator/**'] : [])] },
     },
-    define: { ...query.define, __SIMULATOR_ENABLED__: simulator },
+    define: { ...query.define, __SIMULATOR_ENABLED__: simulator, __FULL_PLANS_ENABLED__: false, __FULL_PLANS_REVISION__: '""', __FULL_PLAN_CATALOG__: '[]' },
     plugins: [
       react(),
       notices(),
-      panelUrl('query'),
-      panelUrl('simulator'),
+      panelUrl('query', 'src/features/query/QueryPanel.tsx', '__LOCAL_QUERY_ENGINE__'),
+      panelUrl('simulator', 'src/features/simulator/SimulatorPanel.tsx', '__SIMULATOR_ENABLED__'),
+      panelUrl('full-plans', 'src/features/simulator/FullPlansPanel.tsx', '__FULL_PLANS_ENABLED__'),
       query.plugin,
       simulator && localRuntime('datafusion', 'simulator', [
         'plan_sim_datafusion.js',
@@ -166,7 +165,7 @@ export default defineConfig((env) => {
         },
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
-          globIgnores: ['**/node_modules/**/*', '**/query-engine/**', '**/QueryPanel-*.js', '**/simulator/**', '**/SimulatorPanel-*.js'],
+          globIgnores: ['**/node_modules/**/*', '**/query-engine/**', '**/QueryPanel-*.js', '**/simulator/**', '**/SimulatorPanel-*.js', '**/FullPlansPanel-*.js', '**/fullPlans-*.js'],
         },
       }),
     ],
