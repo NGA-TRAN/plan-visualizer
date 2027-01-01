@@ -128,6 +128,16 @@ GITHUB_PAGES=true npx vite preview --outDir build/custom-plans-review/v2 --host 
 This serves private artifacts on loopback only. Never upload the review
 directory, copy it into `dist/` or use it as a historical host.
 
+The three-mode review and release suites run `tests/query-samples.dev.ts`.
+It exercises Run, Explain and Explain Analyze for each sample and both Bike
+share layouts. For each submission it checks the exported diagram, then
+compares Simulator's columns and all result pages against Query Engine's
+Run output, ignoring row order but keeping duplicates. Generated series
+and Inline values must instead report `UNSUPPORTED_SOURCE`. When adding a
+sample, update the expected catalog and verify its playback classification.
+`tests/visualizer.spec.ts` checks the built-in diagram exports independently
+of the Query Engine and Simulator release settings.
+
 Before enabling the three modes together:
 
 1. Review and pin the exact public `plan-viz` npm version and lockfile
@@ -209,6 +219,7 @@ query, open its simulation, and load the correct license and notices.
    revisions from successful deployments: a matching panel digest does not
    identify the host commit. Review licenses for retained chunks as well
    as the current build. Never supply private or unreviewed builds.
+
 4. On the combined site run `GITHUB_PAGES=true node tools/query-release.ts verify`.
    It independently retrieves and rechecks the approved set, compares every
    runtime file and both notices, requires a panel referencing each approved

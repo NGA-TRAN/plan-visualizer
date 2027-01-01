@@ -40,7 +40,8 @@ an editable example for that layout without running SQL or replacing your draft.
 after **Run**, **Explain** or **Explain Analyze**. Try edited SQL on Tiny shop,
 Medium shop or Bike share. **Simulate plan** uses the completed submission
 without running SQL again. The curated examples move to **Plan Lessons**;
-their existing links still work.
+their existing links still work. See the [release notes](docs/query-plans-release.md)
+for sample coverage and limitations.
 
 Share links contain compressed plan text and display settings and need no backend or account. Manual diagram edits are saved through JSON export. Very large plans must be shared as text files.
 

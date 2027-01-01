@@ -25,9 +25,13 @@ data. [Walk through an example with screenshots](query-engine-alpha.md#simulate-
 
 ## Limits
 
+All 20 sample queries can be visualized. At the recommended settings, 18 also
+support playback, including all five Bike share examples in both layouts.
+**Generated series** and **Inline values** have no source batches to play.
+Query Engine flags these before you open Simulator.
+
 Playback models execution; it does not replay measured DataFusion timings.
-Generated series and Inline values don't provide the source batches needed
-for playback. Some operators, expressions and configurations are also
-unsupported. The simulator reports these cases without replacing your query
-output. Pasted and uploaded plans still open in Visualizer only. Save any
-SQL you need before refreshing: simulations and drafts live in the current tab.
+Edited SQL can introduce unsupported operators, expressions or settings.
+Simulator explains the limitation without replacing the query output.
+Pasted and uploaded plans still open in Visualizer only. Save any SQL you
+need before refreshing: simulations and drafts live in the current tab.

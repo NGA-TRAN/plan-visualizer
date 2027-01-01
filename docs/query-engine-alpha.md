@@ -142,8 +142,7 @@ This section describes the upcoming three-mode Simulator. On the public site,
 Choose a dataset for what you want to learn:
 
 - **Tiny shop:** follow individual rows through operators (8 orders, 4 users).
-  Try **Join → Project** and inspect **ProjectionExec**. The first three
-  columns reuse values; the fourth computes `doubled` as `amount × 2`.
+  Try **Join → Project** to see which columns are reused and which are computed.
 - **Medium shop:** look for uneven work across four partitions of 251, 173,
   109 and 67 orders. The 21 source batches contain up to 32 rows each. Try
   four target partitions and a batch size of 16; these runtime settings do
@@ -153,14 +152,21 @@ Choose a dataset for what you want to learn:
   ranges with `repartition_file_scans = false` and `preserve_file_partitions = 4`.
   These are editable recommendations, not a cap on target partitions.
 
+In **Tiny shop → Join → Project**, move to the last checkpoint and double-click
+**ProjectionExec** in the plan tree. Follow order `102` on the left: `amount`
+stays `15` and the new `doubled` column contains `30`.
+
+![ProjectionExec reuses id, name and amount from the join and computes doubled on each partition](query-projection.png)
+
 **Explain** is enough to simulate a supported plan. Simulation resolves the
 submitted inputs on demand and does not run SQL again. **Explain Analyze**
 also provides measured output for inspection and visualization. Playback,
 scheduling and memory pressure are models, not a recording of that execution.
 Some plans cannot be simulated. **Generated series** and **Inline values**
-have no source batches to bind. If playback is unavailable, the original
-query output and diagram are still accessible. Pasting or uploading a plan
-is currently a Visualizer feature, not a simulation input.
+have no source batches to bind. Query Engine flags this beside **Simulate
+plan**. Choose **Visualize plan** for the diagram or **Simulate plan** for
+details. Pasting or uploading a plan is currently a Visualizer feature, not
+a simulation input.
 
 **Back to query** returns to the originating result. **New plan in Query Engine**
 opens your personal draft without running it. Switching tools pauses playback;
