@@ -102,8 +102,8 @@
 
   /* Plan Visualizer: constrain Excalidraw UI so toolbar isn't overwhelming */
   .planviz-excalidraw {
-    /* Ensure container has proper constraints */
     position: relative;
+    container-type: size;
   }
 
   .planviz-excalidraw .excalidraw {
@@ -143,6 +143,15 @@
   .animate-fade-out {
     animation: fade-out 0.2s ease-in forwards;
   }
+}
+
+/* Excalidraw sizes its compact menu against the full viewport. Keep the
+   scrollable menu inside the embedded canvas, above the bottom toolbar. */
+.planviz-excalidraw
+  .excalidraw
+  .dropdown-menu--mobile
+  .dropdown-menu-container {
+  max-height: calc(100cqh - 5rem);
 }
 
 /* Utility classes for tailwind-animate compatibility */

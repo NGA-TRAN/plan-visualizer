@@ -507,13 +507,14 @@ for (const [preset, operators] of [
   });
 }
 
-for (const [dataset, count] of [
-  ["tiny-shop", 9],
-  ["medium-shop", 6],
-  ["bike-share", 5],
+for (const [dataset, count, layout] of [
+  ["tiny-shop", 9, null],
+  ["medium-shop", 6, null],
+  ["bike-share", 5, "2 mixed-station partitions"],
+  ["bike-share", 5, "4 sorted station ranges"],
 ] as const) {
   for (const action of ["Run", "Explain", "Explain Analyze"]) {
-    test(`${dataset}: every ${action} sample opens playback or an explicit unsupported plan`, async ({
+    test(`${layout ?? dataset}: every ${action} sample opens playback or an explicit unsupported plan`, async ({
       page,
     }) => {
       await page.goto("./?tool=query");
@@ -527,6 +528,7 @@ for (const [dataset, count] of [
       expect(ids).toHaveLength(count);
       for (const id of ids) {
         await samples.selectOption(id);
+        if (layout) await page.getByRole("radio", { name: layout }).check();
         await button(page, action).click();
         await expect(button(page, "Simulate plan")).toBeEnabled();
         const output =
@@ -549,6 +551,8 @@ for (const [dataset, count] of [
         }
         await button(page, "Back to query").click();
         await expect(samples).toHaveValue(id);
+        if (layout)
+          await expect(page.getByRole("radio", { name: layout })).toBeChecked();
         expect(await output.innerText()).toBe(original);
       }
     });

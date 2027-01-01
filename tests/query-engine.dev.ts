@@ -41,6 +41,26 @@ async function exportScene(page: Page) {
   return scene;
 }
 
+test("compact diagram menu can save measured plans on short laptop screens", async ({
+  page,
+}) => {
+  await page.addInitScript(useDownloads);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("./?tool=query");
+  await page.getByLabel("SQL draft").fill(sql);
+  await page.getByRole("button", { name: "Explain Analyze" }).click();
+  await page.getByRole("button", { name: "Visualize plan" }).click();
+  await expect(
+    page.locator(".excalidraw:visible canvas").first(),
+  ).toBeVisible();
+  for (const height of [720, 768]) {
+    await page.setViewportSize({ width: 1280, height });
+    const scene = await exportScene(page);
+    expect(scene).toContain("FilterExec");
+    expect(scene).toContain("DataSourceExec");
+  }
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`only (Alpha) is red in ${colorScheme} Query Engine labels`, async ({
     page,
