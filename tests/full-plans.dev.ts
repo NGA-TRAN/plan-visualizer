@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
 import type { Runtime } from "../src/features/query/queryApi";
 import { digest } from "./query-mode";
 
@@ -6,7 +7,10 @@ const files: Record<string, string> = JSON.parse(
   process.env.FULL_PLANS_TEST_DATA!,
 );
 const evidence = (file: string) => files[file];
-const lesson = JSON.parse(evidence("full-plans.manifest.json")).lessons[0];
+const { lessons } = JSON.parse(evidence("full-plans.manifest.json"));
+const [lesson, joinLesson] = lessons;
+const picker = (page: Page) =>
+  page.getByRole("combobox", { name: "Lesson", exact: true });
 const plans = "./?tool=simulator&view=plans";
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -16,6 +20,7 @@ const heading = (page: Page) =>
 const mixed = "2 mixed-station partitions";
 const ranges = "4 sorted station ranges";
 const peakOverride = "subset_repartition_threshold = 0";
+const joinOverride = "hash_join_single_partition_threshold = 0";
 const compare = (page: Page) => button(page, "Compare plans by layout");
 const pane = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
@@ -36,90 +41,121 @@ async function selectLayout(page: Page, name: string) {
   await expect(layout(page, name)).toBeChecked();
 }
 
-test("published WASM reproduces both lesson plans and complete results without the Simulator or host editor", async ({
-  page,
-}) => {
-  expect(digest).toBe(lesson.provenance.packageSha256);
-  // A static same-origin page lets the published module start its own worker.
-  // Use the engine's catalog SQL, not the lesson's SQL or a host draft.
-  await page.goto("./notices.html");
-  const url = new URL(`query-engine/${digest}/index.js`, page.url()).href;
-  const { bike, runs } = await page.evaluate(async (url) => {
-    const api: Runtime = await import(url);
-    const bike = api
-      .listDatasets()
-      .find((item) => item.dataset.id === "bike-share")!;
-    const preset = bike.presets.find((item) => item.id === "hourly-peak")!;
-    const engine = api.createQueryEngine();
-    const runs = [];
-    try {
-      for (const rangeLayout of [false, true]) {
-        runs.push(
-          await engine.execute({
-            id: `peak-${rangeLayout}`,
-            version: 1,
-            action: "run",
-            dataset: bike.dataset,
-            sql: preset.sql,
-            previewRows: 50,
-            settings: {
-              rangeLayout,
-              targetPartitions: 4,
-              batchSize: 1024,
-              optimizer: { subset_repartition_threshold: 0 },
-            },
-          }),
-        );
+for (const lesson of lessons) {
+  test(`published WASM reproduces ${lesson.presetId} SQL fingerprint, both plans and complete results`, async ({
+    page,
+  }) => {
+    expect(digest).toBe(lesson.provenance.packageSha256);
+    // A static same-origin page lets the published module start its own worker.
+    // Use the engine's catalog SQL, not the lesson's SQL or a host draft.
+    await page.goto("./notices.html");
+    const url = new URL(`query-engine/${digest}/index.js`, page.url()).href;
+    const { bike, runs, sql } = await page.evaluate(
+      async ({ url, presetId, profile }) => {
+        const api: Runtime = await import(url);
+        const bike = api
+          .listDatasets()
+          .find((item) => item.dataset.id === "bike-share")!;
+        const preset = bike.presets.find((item) => item.id === presetId)!;
+        const engine = api.createQueryEngine();
+        const runs = [];
+        try {
+          for (const rangeLayout of [false, true]) {
+            runs.push(
+              await engine.execute({
+                id: `peak-${rangeLayout}`,
+                version: 1,
+                action: "run",
+                dataset: bike.dataset,
+                sql: preset.sql,
+                previewRows: profile.previewRows,
+                settings: {
+                  rangeLayout,
+                  targetPartitions: profile.targetPartitions,
+                  batchSize: profile.batchSize,
+                  optimizer: profile.optimizer,
+                },
+              }),
+            );
+          }
+        } finally {
+          engine.dispose();
+        }
+        return { bike, runs, sql: preset.sql };
+      },
+      { url, presetId: lesson.presetId, profile: lesson.settingsProfile },
+    );
+    expect(createHash("sha256").update(sql).digest("hex")).toBe(
+      lesson.sql.sha256,
+    );
+    expect(Buffer.byteLength(sql)).toBe(lesson.sql.bytes);
+    expect(bike.dataset).toEqual(lesson.dataset);
+    const expected = JSON.parse(evidence(lesson.result));
+    for (const run of runs) {
+      expect(run.status, run.diagnostics.join("\n")).toBe("ok");
+      expect(run.engineVersion).toBe(lesson.provenance.dataFusionVersion);
+      expect(run.request.sql).toBe(lesson.sql.text);
+      const ranged = run.request.settings.rangeLayout;
+      const layout = lesson.layouts.find(
+        (item: { rangeLayout: boolean }) => item.rangeLayout === ranged,
+      );
+      const rides = (ranged ? bike.rangeTables! : bike.tables).find(
+        (table) => table.name === "rides",
+      )!;
+      expect(rides.rowCount).toBe(lesson.rideCount);
+      expect(rides.partitions).toHaveLength(layout.sourcePartitions);
+      for (const [i, { batchRows }] of rides.partitions.entries()) {
+        expect(batchRows).toHaveLength(layout.sourceBatches[i]);
+        expect(batchRows.at(-1)).toBe(layout.lastBatchRows[i]);
+        expect(
+          batchRows
+            .slice(0, -1)
+            .every((size) => size === layout.sourceBatchRows),
+        ).toBe(true);
       }
-    } finally {
-      engine.dispose();
-    }
-    return { bike, runs };
-  }, url);
-  expect(bike.dataset).toEqual(lesson.dataset);
-  const expected = JSON.parse(evidence(lesson.result));
-  for (const run of runs) {
-    expect(run.status, run.diagnostics.join("\n")).toBe("ok");
-    expect(run.engineVersion).toBe(lesson.provenance.dataFusionVersion);
-    expect(run.request.sql).toBe(lesson.sql.text);
-    const ranged = run.request.settings.rangeLayout;
-    const layout = lesson.layouts.find(
-      (item: { rangeLayout: boolean }) => item.rangeLayout === ranged,
-    );
-    const rides = (ranged ? bike.rangeTables! : bike.tables).find(
-      (table) => table.name === "rides",
-    )!;
-    expect(rides.rowCount).toBe(lesson.rideCount);
-    expect(rides.partitions).toHaveLength(layout.sourcePartitions);
-    for (const [i, { batchRows }] of rides.partitions.entries()) {
-      expect(batchRows).toHaveLength(layout.sourceBatches[i]);
-      expect(batchRows.at(-1)).toBe(layout.lastBatchRows[i]);
+      expect(rides.range?.cuts).toEqual(layout.cuts);
+      expect(rides.range?.key).toBe(layout.rangeKey);
+      expect(rides.ordering?.scope).toEqual(layout.ordering?.scope);
+      if (layout.stations) {
+        const stations = (ranged ? bike.rangeTables! : bike.tables).find(
+          (table) => table.name === "stations",
+        )!;
+        expect(stations.partitions.map((p) => p.batchRows)).toEqual(
+          layout.stations.batchRows.map((n: number) => [n]),
+        );
+        expect(stations.range?.key).toBe(layout.stations.rangeKey);
+        expect(stations.range?.cuts).toEqual(layout.stations.cuts);
+        expect(stations.ordering?.scope).toEqual(
+          layout.stations.ordering?.scope,
+        );
+        expect(
+          stations.ordering?.keys.map((k) =>
+            k.descending ? `-${k.name}` : k.name,
+          ),
+        ).toEqual(layout.stations.ordering?.ascending);
+      }
       expect(
-        batchRows.slice(0, -1).every((size) => size === layout.sourceBatchRows),
-      ).toBe(true);
+        rides.ordering?.keys.map((key) =>
+          key.descending ? `-${key.name}` : key.name,
+        ),
+      ).toEqual(layout.ordering?.ascending);
+      expect(run.physicalPlan).toContain(
+        `partition_sizes=[${layout.scanBatches.join(", ")}]`,
+      );
+      const native = run.physicalPlan!.replace(/\n?$/, "\n");
+      expect(native).toBe(evidence(layout.physicalPlan));
+      expect(createHash("sha256").update(native).digest("hex")).toBe(
+        layout.physicalPlanSha256,
+      );
+      expect(run.result?.truncated).toBe(false);
+      expect(run.result?.totalRows).toBe(22);
+      expect(run.result?.fields).toEqual(expected.fields);
+      expect(
+        run.result?.rows.sort((a, b) => Number(a[0]) - Number(b[0])),
+      ).toEqual(expected.rows);
     }
-    expect(rides.range?.cuts).toEqual(layout.cuts);
-    expect(rides.range?.key).toBe(layout.rangeKey);
-    expect(rides.ordering?.scope).toEqual(layout.ordering?.scope);
-    expect(
-      rides.ordering?.keys.map((key) =>
-        key.descending ? `-${key.name}` : key.name,
-      ),
-    ).toEqual(layout.ordering?.ascending);
-    expect(run.physicalPlan).toContain(
-      `partition_sizes=[${layout.scanBatches.join(", ")}]`,
-    );
-    expect(run.physicalPlan!.replace(/\n?$/, "\n")).toBe(
-      evidence(layout.physicalPlan),
-    );
-    expect(run.result?.truncated).toBe(false);
-    expect(run.result?.totalRows).toBe(22);
-    expect(run.result?.fields).toEqual(expected.fields);
-    expect(
-      run.result?.rows.sort((a, b) => Number(a[0]) - Number(b[0])),
-    ).toEqual(expected.rows);
-  }
-});
+  });
+}
 
 test("Query Plans only loads its own panel; routing never starts an engine", async ({
   page,
@@ -131,6 +167,12 @@ test("Query Plans only loads its own panel; routing never starts an engine", asy
   );
   await page.goto(plans);
   await expect(heading(page)).toBeVisible();
+  if (lessons.length > 1) {
+    await expect(picker(page).locator("option")).toHaveText(
+      lessons.map((item: { label: string }) => item.label),
+    );
+    await expect(picker(page)).toHaveValue(lesson.id);
+  } else await expect(picker(page)).toHaveCount(0);
   await expect(button(page, "Query Plans")).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -204,7 +246,7 @@ test("Query Plans only loads its own panel; routing never starts an engine", asy
   ).toEqual([]);
 });
 
-test("Alpha 2 in-memory scan and immediate aggregate settings use the same host as Query Plans", async ({
+test("in-memory scan and immediate aggregate settings use the same host as Query Plans", async ({
   page,
 }) => {
   await page.goto("./?tool=simulator&view=basic");
@@ -224,6 +266,15 @@ test("Alpha 2 in-memory scan and immediate aggregate settings use the same host 
     .getByRole("combobox", { name: "Basic operators" })
     .selectOption("aggregate-exec");
   const fn = page.getByLabel("Function", { exact: true });
+  await expect(fn).toBeVisible();
+  // Alpha 3 starts with the station example, which is intentionally COUNT-only.
+  if (await fn.isDisabled()) {
+    const grouping = page.getByLabel("Group by", { exact: true });
+    await expect(grouping).toHaveValue("stations");
+    await expect(fn).toHaveValue("COUNT");
+    await grouping.selectOption("letters");
+    await expect(fn).toBeEnabled();
+  }
   for (const name of ["COUNT", "MAX"]) {
     await button(page, "Next event").click();
     await fn.selectOption(name);
@@ -246,8 +297,10 @@ test("both live plan trees keep independent selections across a layout-specific 
   const trees = page.getByRole("navigation", {
     name: "Physical operator tree",
   });
-  for (const side of [left, right])
-    await side.getByRole("button", { name: "Plan tree" }).click();
+  // Published Alpha 1 starts collapsed. Alpha 2 opens both desktop trees.
+  if (!joinLesson)
+    for (const side of [left, right])
+      await side.getByRole("button", { name: "Plan tree" }).click();
   await expect(trees).toHaveCount(2);
   for (const [i, side] of [left, right].entries()) {
     const tree = side.getByRole("navigation", {
@@ -303,7 +356,7 @@ test("single plan tree stays live during inspection and offline playback", async
     () => navigator.serviceWorker.controller?.state === "activated",
   );
   await context.setOffline(true);
-  await button(page, "Plan tree").click();
+  if (!joinLesson) await button(page, "Plan tree").click();
   const tree = page.getByRole("navigation", { name: "Physical operator tree" });
   await expect(tree.getByText("Waiting", { exact: true })).toHaveCount(9);
   await button(page, "Play").click();
@@ -343,6 +396,10 @@ test.describe("touch navigation", () => {
   }) => {
     await page.goto(plans);
     await step(page).fill("20");
+    await expect(button(page, "Plan tree")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     await button(page, "Plan tree").tap();
     const row = page.locator('[data-tree-node="max"]');
     await row.tap();
@@ -456,7 +513,15 @@ test("only compatible drafts enter Single plan; Back and Forward are not new req
     "Simulate the predefined physical plan for this sample and data layout. No query execution is required.",
   );
   await page.getByLabel("Sample query").selectOption("hourly-peak-join");
-  await expect(simulate(page)).toHaveCount(0);
+  await expect(simulate(page)).toHaveCount(joinLesson ? 1 : 0);
+  if (joinLesson) {
+    const settings = page.getByLabel("Optimizer settings");
+    await expect(settings).toHaveValue(joinOverride);
+    await settings.fill(peakOverride);
+    await expect(simulate(page)).toHaveCount(0);
+    await settings.fill(`${joinOverride}\n${peakOverride}`);
+    await expect(simulate(page)).toHaveCount(0);
+  }
   await page.getByLabel("Sample query").selectOption("hourly-peak");
   await sql(page).fill(lesson.sql.text + " ");
   await expect(simulate(page)).toHaveCount(0);
@@ -595,6 +660,316 @@ test("personal and per-layout examples keep separate drafts, results and plan ro
   await expect(page.getByLabel("Preview rows")).toHaveValue("3");
   await expect(results(page)).toContainText("123");
 });
+
+if (joinLesson) {
+  const joinPane = (page: Page, name: string) =>
+    page
+      .locator(".fp-pane")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) });
+
+  test.describe("narrow touch workspace", () => {
+    test.use({
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+      colorScheme: "dark",
+    });
+    test("both lessons start collapsed and a tap opens the join inspector without seeking", async ({
+      page,
+    }) => {
+      await page.goto(plans);
+      for (const item of lessons) {
+        await picker(page).selectOption(item.id);
+        await expect(button(page, "Plan tree")).toHaveAttribute(
+          "aria-expanded",
+          "false",
+        );
+        await compare(page).tap();
+        await expect(button(page, "Plan tree")).toHaveCount(2);
+        await expect(
+          page.getByRole("navigation", { name: "Physical operator tree" }),
+        ).toHaveCount(0);
+        await button(page, "Single plan").tap();
+      }
+      await button(page, "First match").tap();
+      const position = await step(page).inputValue();
+      await button(page, "Inspect operator").tap();
+      await expect(page.getByTestId("join-flow-scroll")).toBeVisible();
+      await button(page, "Back to plan").tap();
+      await expect(step(page)).toHaveValue(position);
+    });
+  });
+
+  test("lesson picker preserves separate primary layouts, comparison, focus, zoom and paused playheads", async ({
+    page,
+  }) => {
+    await page.goto(plans);
+    await selectLayout(page, mixed);
+    await expect(button(page, "Plan tree")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await compare(page).click();
+    const left = pane(page, mixed);
+    const right = pane(page, ranges);
+    const leftTree = left.getByRole("button", { name: "Plan tree" });
+    await leftTree.click();
+    await left.getByRole("slider").fill("6");
+    await right.getByRole("slider").fill("12");
+    await left.locator('[data-plan-node="partial-count"]').press("Enter");
+    await right.getByLabel("Zoom in").click();
+    await picker(page).selectOption(joinLesson.id);
+    await expect(layout(page, ranges)).toBeChecked();
+    await expect(step(page)).toHaveValue("0");
+    await expect(button(page, "Plan tree")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await compare(page).click();
+    const build = joinPane(page, mixed);
+    const sorted = joinPane(page, ranges);
+    await build.getByRole("slider").fill("10");
+    await sorted.getByRole("slider").fill("14");
+    await build.getByLabel("Zoom out").click();
+    const zoom = await build.locator(".fp-zoom output").innerText();
+    await sorted.locator('[data-tree-node="join"]').press("Enter");
+    await expect(sorted.getByTestId("join-flow-scroll")).toBeVisible();
+    await picker(page).selectOption(lesson.id);
+    await expect(left.getByRole("slider")).toHaveValue("6");
+    await expect(right.getByRole("slider")).toHaveValue("12");
+    await expect(left.getByLabel("Operator details")).toContainText(
+      "AggregateExec",
+    );
+    await left.getByRole("button", { name: "Back to plan" }).click();
+    await expect(leftTree).toHaveAttribute("aria-expanded", "false");
+    await expect(right.getByText("125%")).toBeVisible();
+    await button(page, "Single plan").click();
+    await expect(layout(page, mixed)).toBeChecked();
+    await button(page, "Play").click();
+    await expect(button(page, "Pause")).toBeVisible();
+    await picker(page).selectOption(joinLesson.id);
+    await expect(build.getByRole("slider")).toHaveValue("10");
+    await expect(sorted.getByRole("slider")).toHaveValue("14");
+    await expect(build.locator(".fp-zoom output")).toHaveText(zoom);
+    await expect(sorted.getByTestId("join-flow-scroll")).toBeVisible();
+    await button(page, "Play both").click();
+    await expect(button(page, "Pause both")).toBeVisible();
+    await build.getByRole("button", { name: "Open in Query Engine" }).click();
+    await expect(layout(page, mixed)).toBeChecked();
+    await expect(results(page)).toHaveCount(0);
+    await button(page, "Back to Simulator").click();
+    await expect(button(page, "Play both")).toBeVisible();
+    await expect(button(page, "Play")).toHaveCount(2);
+    await expect(build.locator(".fp-zoom output")).toHaveText(zoom);
+    await expect(sorted.getByTestId("join-flow-scroll")).toBeVisible();
+    await button(page, "Single plan").click();
+    await expect(layout(page, ranges)).toBeChecked();
+    await button(page, "Back to plan").click();
+    await expect(button(page, "Plan tree")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await button(page, "Play").click();
+    await picker(page).selectOption(lesson.id);
+    await expect(button(page, "Play")).toBeVisible();
+    await expect(layout(page, mixed)).toBeChecked();
+    await picker(page).selectOption(joinLesson.id);
+    await expect(button(page, "Play")).toBeVisible();
+    await expect(layout(page, ranges)).toBeChecked();
+  });
+
+  test("sorted join buffers 22 matches, then returns one inspectable P1 batch before rewind", async ({
+    page,
+  }) => {
+    await page.goto(
+      `${plans}&lesson=${joinLesson.id}&layout=ranges&sampleVersion=1`,
+    );
+    const progress = page.getByLabel("Join progress");
+    await button(page, "First match").click();
+    await expect(progress).toContainText(
+      "22 matched · 22 buffered · 0 returned",
+    );
+    const join = page.locator('[data-plan-node="join"]');
+    await join.locator(":scope > [data-inspect-mark]").click();
+    await expect(page.getByTestId("join-flow-scroll")).toBeVisible();
+    await button(page, "Back to plan").click();
+    await button(page, "First batch to MAX").click();
+    await expect(progress).toContainText("132 returned to MAX");
+    const batch = page.locator('[data-streams="join"] [data-batch-id]');
+    await expect(batch).toHaveCount(1);
+    await expect(batch).toHaveAttribute("data-batch-id", /P1/);
+    const position = await step(page).inputValue();
+    await batch.locator("[data-inspect-mark]").click();
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("columnheader", { name: "trips", exact: true }),
+    ).toBeVisible();
+    await expect(dialog.locator("tbody tr")).toHaveCount(132);
+    await page.keyboard.press("Escape");
+    await expect(batch).toBeFocused();
+    await expect(step(page)).toHaveValue(position);
+    await step(page).press("End");
+    await expect(progress).toContainText("22 stations ready");
+    await step(page).press("Home");
+    await expect(step(page)).toHaveValue("0");
+    await expect(progress).toContainText("0 matched");
+    await expect(batch).toHaveCount(0);
+  });
+
+  test("join milestones distinguish buffered matches and return all 22 named stations in both layouts", async ({
+    page,
+  }) => {
+    await page.goto(
+      `${plans}&lesson=${joinLesson.id}&layout=ranges&sampleVersion=1`,
+    );
+    await expect(picker(page)).toHaveValue(joinLesson.id);
+    await compare(page).click();
+    await button(page, "75% of input rows").click();
+    for (const side of [mixed, ranges]) {
+      const progress = joinPane(page, side).getByLabel("Join progress");
+      await expect(progress).toContainText("61,440");
+      await expect(progress).toContainText(
+        side === mixed ? "0 hourly counts" : "289 hourly counts",
+      );
+      await expect(progress).toContainText(
+        side === mixed ? "0 matched" : "167 buffered",
+      );
+      await expect(progress).toContainText("0 returned to MAX");
+    }
+    const jump = page.getByLabel("Jump both to milestone");
+    await jump.selectOption({ label: "First batch to MAX" });
+    for (const side of [mixed, ranges]) {
+      await expect(
+        joinPane(page, side).locator('[data-plan-node="join"]'),
+      ).toContainText("returned");
+    }
+    await jump.selectOption({ label: "All results" });
+    for (const item of joinLesson.layouts) {
+      const side = joinPane(page, item.label);
+      await expect(side).toContainText("22 stations ready");
+      await side.getByRole("button", { name: "View results" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.locator("tbody tr")).toHaveCount(22);
+      await expect(dialog).toContainText("Dock 1");
+      await expect(dialog).toContainText("1,366");
+      await page.keyboard.press("Escape");
+      await side.getByRole("button", { name: "View SQL & plan" }).click();
+      await expect(dialog).toContainText(joinOverride);
+      await expect(dialog).toContainText("HashJoinExec: mode=Partitioned");
+      await page.keyboard.press("Escape");
+      const expected = evidence(item.physicalPlan)
+        .trim()
+        .split("\n")
+        .map((line) => line.trim().split(":")[0]);
+      // The two HashJoin inputs are explicitly labelled in the teaching tree.
+      const nodes = side.locator("[data-tree-node] strong");
+      await expect(nodes).toHaveCount(expected.length);
+      const labels = await nodes.allTextContents();
+      expect(labels.filter((label) => /^(Build|Probe) · /.test(label))).toEqual(
+        [
+          `Build · ${expected[3]}`,
+          `Probe · ${expected[item.rangeLayout ? 4 : 5]}`,
+        ],
+      );
+      expect(
+        labels.map((label) => label.replace(/^(Build|Probe) · /, "")),
+      ).toEqual(expected);
+    }
+    const left = joinPane(page, mixed);
+    const right = joinPane(page, ranges);
+    const sortedPosition = await right.getByRole("slider").inputValue();
+    await left.getByText("What if?", { exact: true }).click();
+    await left
+      .getByRole("checkbox", { name: "Simulate memory pressure" })
+      .check();
+    await expect(left.getByRole("slider")).toHaveValue("0");
+    await left.getByRole("button", { name: "First flush" }).click();
+    await expect(left.getByRole("slider")).not.toHaveValue("0");
+    await expect(right.getByRole("slider")).toHaveValue(sortedPosition);
+  });
+
+  test("all four Compare callbacks open independent examples; fresh requests return to the exact single plan", async ({
+    page,
+  }) => {
+    await page.goto(plans);
+    for (const item of lessons) {
+      await picker(page).selectOption(item.id);
+      const override = item.id === joinLesson.id ? joinOverride : peakOverride;
+      for (const choice of item.layouts) {
+        await compare(page).click();
+        const side =
+          item.id === joinLesson.id
+            ? joinPane(page, choice.label)
+            : pane(page, choice.label);
+        await side.getByRole("slider").fill("8");
+        await side
+          .getByRole("button", { name: "Open in Query Engine" })
+          .click();
+        await expect(sql(page)).toHaveValue(item.sql.text);
+        await expect(page.getByLabel("Sample query")).toHaveValue(
+          item.presetId,
+        );
+        await expect(page.getByLabel("Optimizer settings")).toHaveValue(
+          override,
+        );
+        await expect(layout(page, choice.label)).toBeChecked();
+        await expect(results(page)).toHaveCount(0);
+        await button(page, "Run").click();
+        await expect(results(page).locator("tbody tr")).toHaveCount(22);
+        await simulate(page).click();
+        await expect(picker(page)).toHaveValue(item.id);
+        await expect(layout(page, choice.label)).toBeChecked();
+        await expect(step(page)).toHaveValue("8");
+        await button(page, "Back to query").click();
+        await expect(results(page).locator("tbody tr")).toHaveCount(22);
+        await sql(page).fill(
+          `SELECT 1 AS ${choice.id}_${item.presetId.replaceAll("-", "_")}`,
+        );
+        await button(page, "Back to Simulator").click();
+        await expect(picker(page)).toHaveValue(item.id);
+      }
+    }
+    for (const item of lessons) {
+      await picker(page).selectOption(item.id);
+      for (const choice of item.layouts) {
+        await layout(page, choice.label).click();
+        await expect(layout(page, choice.label)).toBeChecked();
+        await button(page, "Open in Query Engine").click();
+        await expect(sql(page)).toHaveValue(
+          `SELECT 1 AS ${choice.id}_${item.presetId.replaceAll("-", "_")}`,
+        );
+        await expect(results(page).locator("tbody tr")).toHaveCount(22);
+        await button(page, "Restore lesson settings").click();
+        await expect(sql(page)).toHaveValue(item.sql.text);
+        await button(page, "Back to Simulator").click();
+      }
+    }
+  });
+
+  test("mobile join sample enters the selected layout and Back survives lesson changes", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("./?tool=query");
+    await page.getByLabel("Dataset").selectOption("bike-share");
+    await page.getByLabel("Sample query").selectOption(joinLesson.presetId);
+    await layout(page, mixed).check();
+    await simulate(page).click();
+    await expect(picker(page)).toHaveValue(joinLesson.id);
+    await expect(layout(page, mixed)).toBeChecked();
+    await expect(page.locator('[data-plan-node="join"]')).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    await picker(page).selectOption(lesson.id);
+    await expect(layout(page, ranges)).toBeChecked();
+    await button(page, "Back to query").click();
+    await expect(sql(page)).toHaveValue(joinLesson.sql.text);
+    await expect(page.getByLabel("Optimizer settings")).toHaveValue(
+      joinOverride,
+    );
+    await expect(results(page)).toHaveCount(0);
+  });
+}
 
 test("a delayed personal run cannot overwrite or block the example after completion", async ({
   page,

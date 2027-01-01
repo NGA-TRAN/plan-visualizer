@@ -78,8 +78,8 @@ export function approvedPlan(): ReleasePlan {
           "29fd6f1d3bdb6cfd48cd9b35eda69c9ec963bf45ba62c77392658a859541933d",
       },
     },
-    // 7e1694f and fec7324 both load alpha.3.
-    previous: [alpha3, alpha3],
+    // f53772c uses the active alpha.4; 7e1694f still needs alpha.3.
+    previous: [null, alpha3],
   };
 }
 
@@ -335,7 +335,7 @@ export async function buildRelease(
     build: { outDir: site },
     plugins: [
       lessons && lessonPlugin(lessons),
-      plans && fullPlansPlugin(plans),
+      plans && fullPlansPlugin(plans, site),
     ],
     define: {
       __SIMULATOR_ENABLED__: !!lessons,

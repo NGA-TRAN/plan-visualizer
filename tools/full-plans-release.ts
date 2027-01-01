@@ -25,17 +25,36 @@ const archiveSha =
 const sumsSha =
   "20869007ae9a9a9cfa03fb13c95d0ade8df59305ac23db9e3d46515e4f73fd6a";
 const manifest = "full-plans.manifest.json";
-const members = [
+const commonMembers = [
   "LICENSE",
   "NOTICE",
   "REVISION",
   "full-plans.js",
   "full-plans.d.ts",
   manifest,
-  "evidence/hourly-peak/original.txt",
-  "evidence/hourly-peak/ranges.txt",
-  "evidence/hourly-peak/result.json",
 ];
+const profiles = {
+  "hourly-peak": {
+    id: "hourly-peak-df56-v2",
+    optimizer: { subset_repartition_threshold: 0 },
+  },
+  "hourly-peak-join": {
+    id: "hourly-peak-join-df56-v1",
+    optimizer: { hash_join_single_partition_threshold: 0 },
+  },
+};
+type Preset = keyof typeof profiles;
+const publishedPresets: Preset[] = ["hourly-peak"];
+function bundleMembers(presets: Preset[]) {
+  return [
+    ...commonMembers,
+    ...presets.flatMap((preset) =>
+      ["original.txt", "ranges.txt", "result.json"].map(
+        (file) => `evidence/${preset}/${file}`,
+      ),
+    ),
+  ];
+}
 const sha = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
 
@@ -64,14 +83,32 @@ export function verifyFullPlansArchive(archive: Buffer, engine: Approval) {
       "SHA256SUMS",
       "SAMPLE_NOTICE.txt",
       "bundle/SHA256SUMS",
-      ...members.map((file) => `bundle/${file}`),
+      ...bundleMembers(publishedPresets).map((file) => `bundle/${file}`),
     ],
     2 * 1024 * 1024,
   );
+  return verifyFullPlansFiles(files, engine, {
+    revision,
+    sumsSha,
+    presets: publishedPresets,
+  });
+}
+
+// The local rehearsal supplies an independently checked file map, never
+// an override for the Pages archive, its pins or its allowed member list.
+export function verifyFullPlansFiles(
+  files: Map<string, Buffer>,
+  engine: Approval,
+  {
+    revision,
+    sumsSha,
+    presets,
+  }: { revision: string; sumsSha: string; presets: Preset[] },
+) {
   const bundle = (file: string) => files.get(`bundle/${file}`)!;
   const sums = bundle("SHA256SUMS");
   assert.equal(sha(sums), sumsSha, "Query Plans checksum list mismatch");
-  const remaining = new Set(members);
+  const remaining = new Set(bundleMembers(presets));
   for (const line of sums.toString().trimEnd().split("\n")) {
     const [digest, file] = line.split("  ");
     assert(remaining.delete(file), `Unexpected checksum: ${file}`);
@@ -90,40 +127,46 @@ export function verifyFullPlansArchive(archive: Buffer, engine: Approval) {
   );
   assert.equal(schemaVersion, 1);
   assert.equal(embeddingApiVersion, 1);
-  assert.equal(lessons.length, 1);
-  const lesson = lessons[0];
-  assert.equal(lesson.id, "bike-share-hourly-peak");
-  assert.equal(lesson.sampleVersion, 1);
-  assert.deepEqual(lesson.dataset, { id: "bike-share", version: "1" });
-  assert.equal(lesson.presetId, "hourly-peak");
-  assert.equal(lesson.rideCount, 81920);
-  assert.equal(lesson.defaultLayout, "ranges");
-  assert.deepEqual(lesson.settingsProfile, {
-    id: "hourly-peak-df56-v2",
-    targetPartitions: 4,
-    batchSize: 1024,
-    previewRows: 50,
-    optimizer: { subset_repartition_threshold: 0 },
-  });
-  const { provenance, sql } = lesson;
-  assert.equal(provenance.package, "plan-query-engine");
-  assert.equal(provenance.runtime, "browser-wasm");
-  assert.equal(provenance.action, "run");
-  assert.equal(provenance.packageSha256, engine.sha256);
-  assert.equal(provenance.packageVersion, engine.version);
-  assert.equal(provenance.dataFusionVersion, dataFusionVersion);
-  assert.equal(provenance.queryApiVersion, 1);
-  assert.equal(sha(sql.text), sql.sha256);
-  assert.equal(Buffer.byteLength(sql.text), sql.bytes);
-  assert.equal(lesson.layouts.length, 2);
-  for (const id of ["original", "ranges"]) {
-    const layout = lesson.layouts.find(
-      (item: { id: string }) => item.id === id,
+  assert.equal(lessons.length, presets.length);
+  for (const preset of presets) {
+    const lesson = lessons.find(
+      (item: { presetId: string }) => item.presetId === preset,
     );
-    assert.equal(layout?.rangeLayout, id === "ranges");
-    assert.equal(sha(bundle(layout.physicalPlan)), layout.physicalPlanSha256);
+    assert(lesson, `Missing preset ${preset}`);
+    assert.equal(lesson.id, `bike-share-${preset}`);
+    assert(lesson.label.trim());
+    assert.equal(lesson.sampleVersion, 1);
+    assert.deepEqual(lesson.dataset, { id: "bike-share", version: "1" });
+    assert.equal(lesson.rideCount, 81920);
+    assert.equal(lesson.defaultLayout, "ranges");
+    assert.deepEqual(lesson.settingsProfile, {
+      ...profiles[preset],
+      targetPartitions: 4,
+      batchSize: 1024,
+      previewRows: 50,
+    });
+    const { provenance, sql } = lesson;
+    assert.equal(provenance.package, "plan-query-engine");
+    assert.equal(provenance.runtime, "browser-wasm");
+    assert.equal(provenance.action, "run");
+    assert.equal(provenance.packageSha256, engine.sha256);
+    assert.equal(provenance.packageVersion, engine.version);
+    assert.equal(provenance.dataFusionVersion, dataFusionVersion);
+    assert.equal(provenance.queryApiVersion, 1);
+    assert.equal(sha(sql.text), sql.sha256);
+    assert.equal(Buffer.byteLength(sql.text), sql.bytes);
+    assert.equal(lesson.layouts.length, 2);
+    for (const id of ["original", "ranges"]) {
+      const layout = lesson.layouts.find(
+        (item: { id: string }) => item.id === id,
+      );
+      assert.equal(layout?.rangeLayout, id === "ranges");
+      assert.equal(layout.physicalPlan, `evidence/${preset}/${id}.txt`);
+      assert.equal(sha(bundle(layout.physicalPlan)), layout.physicalPlanSha256);
+    }
+    assert.equal(lesson.result, `evidence/${preset}/result.json`);
+    assert.equal(sha(bundle(lesson.result)), lesson.resultSha256);
   }
-  assert.equal(sha(bundle(lesson.result)), lesson.resultSha256);
 
   const notices = new Map([
     ["LICENSE.txt", bundle("LICENSE")],
@@ -150,7 +193,9 @@ export function verifyFullPlansArchive(archive: Buffer, engine: Approval) {
 
 export type FullPlans = ReturnType<typeof verifyFullPlansArchive>;
 
-export function fullPlansPlugin(plans: FullPlans): Plugin {
+export function fullPlansPlugin(plans: FullPlans, site: string): Plugin {
+  if (plans.revision !== revision)
+    assert.equal(site, "build/full-plans-review/site");
   const id = "virtual:full-plans";
   return {
     name: "approved-query-plans",
