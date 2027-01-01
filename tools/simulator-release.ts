@@ -36,22 +36,35 @@ export const releases = "https://github.com/NGA-TRAN/plan-simulator/releases";
 // Set only after review of the exact bytes, provenance and distribution rights.
 // Retain additional versions used by the previous two successful hosts.
 export function approvedSimulator(): Pins {
-  const revision = "c1835bbe06494d1fce1a38d932869a51d7fcf411";
+  const revision = "2ad8efbcdd586d43cc981c592f29f1ccd6b6a18a";
+  const alpha2 = "c1835bbe06494d1fce1a38d932869a51d7fcf411";
   const alpha1 = "3f431a80a50b5236be4bcd6c4cdabdc256f222be";
   return {
     active: {
       revision,
       sha256:
-        "bc76b08427d317530cd743cb5098fd514d27de872368d5262c7ec475500ae619",
+        "433d1ce4b267fcf6b43986db52ff7bd2fcb67de161ae07c760aeec65680cad1e",
       rights: {
-        decision: `Apache-2.0, Basic Operators Alpha 2; ${releases}/tag/operators-${revision}`,
+        decision: `Apache-2.0, Basic Operators Alpha 3; ${releases}/tag/operators-${revision}`,
         approvedSha256:
-          "bc76b08427d317530cd743cb5098fd514d27de872368d5262c7ec475500ae619",
+          "433d1ce4b267fcf6b43986db52ff7bd2fcb67de161ae07c760aeec65680cad1e",
         browserUseAndCaching: true,
         publicReleaseAndForks: true,
       },
     },
     retained: [
+      {
+        revision: alpha2,
+        sha256:
+          "bc76b08427d317530cd743cb5098fd514d27de872368d5262c7ec475500ae619",
+        rights: {
+          decision: `Apache-2.0, Basic Operators Alpha 2; ${releases}/tag/operators-${alpha2}`,
+          approvedSha256:
+            "bc76b08427d317530cd743cb5098fd514d27de872368d5262c7ec475500ae619",
+          browserUseAndCaching: true,
+          publicReleaseAndForks: true,
+        },
+      },
       {
         revision: alpha1,
         sha256:

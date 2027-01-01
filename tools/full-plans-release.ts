@@ -16,14 +16,6 @@ import {
 } from "./query-archive.ts";
 import { download, releases } from "./simulator-release.ts";
 
-// Apache-2.0, Query Plans Alpha 1 including the Bike share sample.
-// https://github.com/NGA-TRAN/plan-simulator/releases/tag/query-plans-a785f33414df5e2a61990d11cb57084c6b87d969
-const revision = "a785f33414df5e2a61990d11cb57084c6b87d969";
-const name = "query-plans-alpha.1";
-const archiveSha =
-  "dcfa600c6ba599cacc5df0968562cb5374effcac59dcc5d972ee11e6bd4657d5";
-const sumsSha =
-  "20869007ae9a9a9cfa03fb13c95d0ade8df59305ac23db9e3d46515e4f73fd6a";
 const manifest = "full-plans.manifest.json";
 const commonMembers = [
   "LICENSE",
@@ -44,7 +36,35 @@ const profiles = {
   },
 };
 type Preset = keyof typeof profiles;
-const publishedPresets: Preset[] = ["hourly-peak"];
+type Pin = {
+  revision: string;
+  name: string;
+  archiveSha: string;
+  sumsSha: string;
+  presets: Preset[];
+};
+
+// Apache-2.0, including the Bike share samples. Only the active release
+// supplies lessons and code. Older tabs still link to their own notices.
+const active: Pin = {
+  revision: "b6937afb440e28f475885fbefc625e19882d8cff",
+  name: "query-plans-alpha.2",
+  archiveSha:
+    "e220425fd805c48bc1b1195b1f16ae5838ad2b0612947c54269815f9bc21806b",
+  sumsSha: "59202c40f4ecfe552885217f2eff8246b4d490e853c9b3a5b5aec72b31953b86",
+  presets: ["hourly-peak", "hourly-peak-join"],
+};
+const previous: Pin[] = [
+  {
+    revision: "a785f33414df5e2a61990d11cb57084c6b87d969",
+    name: "query-plans-alpha.1",
+    archiveSha:
+      "dcfa600c6ba599cacc5df0968562cb5374effcac59dcc5d972ee11e6bd4657d5",
+    sumsSha: "20869007ae9a9a9cfa03fb13c95d0ade8df59305ac23db9e3d46515e4f73fd6a",
+    presets: ["hourly-peak"],
+  },
+];
+
 function bundleMembers(presets: Preset[]) {
   return [
     ...commonMembers,
@@ -59,6 +79,18 @@ const sha = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
 
 export async function prepareFullPlans(engine: Approval, get = download) {
+  const current = await load(active, engine, get);
+  const retained = await Promise.all(
+    previous.map(async (pin) => {
+      const { revision, notices } = await load(pin, engine, get);
+      return { revision, notices };
+    }),
+  );
+  return { ...current, retained };
+}
+
+async function load(pin: Pin, engine: Approval, get: typeof download) {
+  const { revision, name, archiveSha } = pin;
   const url = `${releases}/download/query-plans-${revision}/${name}.tar.gz`;
   const [archive, sidecar] = await Promise.all([
     get(url),
@@ -69,10 +101,15 @@ export async function prepareFullPlans(engine: Approval, get = download) {
     `${archiveSha}  ${name}.tar.gz`,
     "Query Plans sidecar mismatch",
   );
-  return verifyFullPlansArchive(archive, engine);
+  return verifyFullPlansArchive(archive, engine, pin);
 }
 
-export function verifyFullPlansArchive(archive: Buffer, engine: Approval) {
+export function verifyFullPlansArchive(
+  archive: Buffer,
+  engine: Approval,
+  pin = active,
+) {
+  const { archiveSha, name, presets } = pin;
   assert.equal(sha(archive), archiveSha, "Query Plans archive digest mismatch");
   const files = unpackUstar(
     archive,
@@ -83,15 +120,11 @@ export function verifyFullPlansArchive(archive: Buffer, engine: Approval) {
       "SHA256SUMS",
       "SAMPLE_NOTICE.txt",
       "bundle/SHA256SUMS",
-      ...bundleMembers(publishedPresets).map((file) => `bundle/${file}`),
+      ...bundleMembers(presets).map((file) => `bundle/${file}`),
     ],
     2 * 1024 * 1024,
   );
-  return verifyFullPlansFiles(files, engine, {
-    revision,
-    sumsSha,
-    presets: publishedPresets,
-  });
+  return verifyFullPlansFiles(files, engine, pin);
 }
 
 // The local rehearsal supplies an independently checked file map, never
@@ -191,10 +224,13 @@ export function verifyFullPlansFiles(
   return { revision, lessons, code, notices, testData, engine: engine.sha256 };
 }
 
-export type FullPlans = ReturnType<typeof verifyFullPlansArchive>;
+type Bundle = ReturnType<typeof verifyFullPlansArchive>;
+export type FullPlans = Bundle & {
+  retained?: Pick<Bundle, "revision" | "notices">[];
+};
 
 export function fullPlansPlugin(plans: FullPlans, site: string): Plugin {
-  if (plans.revision !== revision)
+  if (plans.revision !== active.revision)
     assert.equal(site, "build/full-plans-review/site");
   const id = "virtual:full-plans";
   return {
@@ -218,9 +254,11 @@ export function fullPlansPlugin(plans: FullPlans, site: string): Plugin {
 export function stageFullPlans(site: string, plans: FullPlans) {
   const root = join(site, "full-plans");
   mkdirSync(root);
-  mkdirSync(join(root, plans.revision));
-  for (const [file, bytes] of plans.notices)
-    writeFileSync(join(root, plans.revision, file), bytes, { flag: "wx" });
+  for (const { revision, notices } of [plans, ...(plans.retained ?? [])]) {
+    mkdirSync(join(root, revision));
+    for (const [file, bytes] of notices)
+      writeFileSync(join(root, revision, file), bytes, { flag: "wx" });
+  }
   verifyFullPlans(site, plans);
 }
 
@@ -231,13 +269,20 @@ export function verifyFullPlans(
 ) {
   const root = join(site, "full-plans");
   assert(lstatSync(root).isDirectory());
-  assert.deepEqual(readdirSync(root), [plans.revision]);
-  const dir = join(root, plans.revision);
-  assert(lstatSync(dir).isDirectory());
-  assert.deepEqual(readdirSync(dir).sort(), [...plans.notices.keys()].sort());
-  for (const [file, bytes] of plans.notices) {
-    const path = join(dir, file);
-    assert(lstatSync(path).isFile() && readFileSync(path).equals(bytes), file);
+  const bundles = [plans, ...(plans.retained ?? [])];
+  const revisions = bundles.map((bundle) => bundle.revision);
+  assert.deepEqual(readdirSync(root).sort(), [...revisions].sort());
+  for (const { revision, notices } of bundles) {
+    const dir = join(root, revision);
+    assert(lstatSync(dir).isDirectory());
+    assert.deepEqual(readdirSync(dir).sort(), [...notices.keys()].sort());
+    for (const [file, bytes] of notices) {
+      const path = join(dir, file);
+      assert(
+        lstatSync(path).isFile() && readFileSync(path).equals(bytes),
+        file,
+      );
+    }
   }
   assert.doesNotMatch(
     readFileSync(join(site, "sw.js"), "utf8"),
@@ -251,10 +296,16 @@ export function verifyFullPlans(
     panels.length && (retained || panels.length === 1),
     "Unexpected Query Plans panels",
   );
+  const expected = retained ? revisions : [plans.revision];
+  const found = new Set<string>();
   for (const panel of panels) {
+    const code = readFileSync(join(assets, panel), "utf8");
+    const matches = revisions.filter((revision) => code.includes(revision));
     assert(
-      readFileSync(join(assets, panel), "utf8").includes(plans.revision),
+      matches.length === 1 && expected.includes(matches[0]),
       "Unapproved Query Plans revision",
     );
+    found.add(matches[0]);
   }
+  assert.deepEqual(found, new Set(expected), "Missing Query Plans revision");
 }
