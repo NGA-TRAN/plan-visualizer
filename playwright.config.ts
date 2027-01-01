@@ -37,7 +37,11 @@ export default defineConfig({
           ...(simulatorRevision ? ["simulator.dev.ts"] : []),
           ...(fullPlansEnabled ? ["full-plans.dev.ts"] : []),
           ...(customReview
-            ? ["custom-plans.dev.ts", "simulation-inputs.dev.ts"]
+            ? [
+                "custom-plans.dev.ts",
+                "simulation-inputs.dev.ts",
+                "query-samples.dev.ts",
+              ]
             : []),
         ],
       }),

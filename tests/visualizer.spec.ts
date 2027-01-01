@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { inspectDiagram, useDownloads } from "./diagram";
 import { alpha } from "./query-mode";
 
 declare global {
@@ -190,9 +191,10 @@ test("the divider remembers manual sizing until auto size is restored", async ({
   await expect(page.getByRole("button", { name: "Auto size" })).toBeDisabled();
 });
 
-test("renders all samples, uploaded files, dropped files and pasted text", async ({
+test("every built-in sample exports its expected operators and connected arrows", async ({
   page,
 }) => {
+  await page.addInitScript(useDownloads);
   await page.goto("./");
   const sampleOptions = page.locator('select[id^="sample-"] option');
   await expect(sampleOptions).toHaveCount(29);
@@ -205,11 +207,53 @@ test("renders all samples, uploaded files, dropped files and pasted text", async
       .filter((option) => option.id),
   );
   expect(samples).toHaveLength(24);
+  // Dumps are encoded, so the input text cannot be used as the reference.
+  const dumps: Record<string, [number, string]> = {
+    "plan-dump-single-stage": [3, "AggregateExec"],
+    "plan-dump-shuffle-three-tasks": [14, "NetworkShuffleExec"],
+    "plan-dump-tpcds-q78": [91, "NetworkBroadcastExec"],
+  };
   for (const sample of samples) {
-    await page.selectOption(`#${sample.menu}`, sample.id);
-    await visualize(page);
+    await test.step(sample.id, async () => {
+      await page.selectOption(`#${sample.menu}`, sample.id);
+      const source = await page.locator("#plan-input").inputValue();
+      await visualize(page);
+      const { operators, labels } = await inspectDiagram(page);
+      if (sample.menu === "sample-encoded") {
+        const [count, marker] = dumps[sample.id];
+        expect(operators).toHaveLength(count);
+        expect(operators).toContain(marker);
+        return;
+      }
+      const expected: string[] = source.match(/\b\w+Exec\b/g) ?? [];
+      if (expected.includes("DistributedExec")) {
+        // Stage and leaf wrappers are not drawn as operators. A stage may
+        // draw the same physical operator once per task.
+        const nodes = expected.filter(
+          (name) => !["DistributedExec", "DistributedLeafExec"].includes(name),
+        );
+        expect(new Set(operators)).toEqual(new Set(nodes));
+      } else {
+        expect(operators.sort()).toEqual(expected.sort());
+      }
+      if (sample.id === "custom-unknown-operators") {
+        expect(labels).toEqual(
+          expect.arrayContaining([
+            "MysteryMerge",
+            "MysteryUnary",
+            "MysteryLeaf",
+            "MysteryBranch",
+          ]),
+        );
+      }
+    });
   }
+});
 
+test("renders uploaded files, dropped files and pasted text", async ({
+  page,
+}) => {
+  await page.goto("./");
   const text = readFileSync(sampleDirectory + "simple-filter.sql", "utf8");
   await page
     .locator("#plan-file-upload")
@@ -306,16 +350,7 @@ test("first visualization works offline after the app is cached", async ({
 });
 
 test("exports valid PNG, SVG and editable scene files", async ({ page }) => {
-  // Exercise browser downloads instead of opening a native OS file picker.
-  await page.addInitScript(() => {
-    for (const method of [
-      "showOpenFilePicker",
-      "showSaveFilePicker",
-      "showDirectoryPicker",
-    ]) {
-      Reflect.deleteProperty(window, method);
-    }
-  });
+  await page.addInitScript(useDownloads);
   await page.goto("./");
   await page.selectOption("#sample-single-node", "simple-filter");
   await visualize(page);

@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { expect, test, type Locator } from "@playwright/test";
 import { gzipSync } from "node:zlib";
+import { exportScene, useDownloads } from "./diagram";
 import { alpha, customReview, digest, release } from "./query-mode";
 
 const sql = "SELECT id, amount FROM orders WHERE id = 101";
@@ -16,30 +16,6 @@ const sortedSettings = (threshold: string) =>
 const restoreLabel = customReview
   ? "Restore recommended settings"
   : "Restore sample settings";
-
-// Exercise browser downloads instead of a native OS file picker.
-function useDownloads() {
-  for (const method of [
-    "showSaveFilePicker",
-    "showOpenFilePicker",
-    "showDirectoryPicker",
-  ]) {
-    Reflect.deleteProperty(window, method);
-  }
-}
-
-async function exportScene(page: Page) {
-  await page
-    .locator(".excalidraw:visible")
-    .getByTestId("main-menu-trigger")
-    .click();
-  await page.getByText("Save to...", { exact: true }).click();
-  const downloaded = page.waitForEvent("download", { timeout: 10000 });
-  await page.getByRole("button", { name: "Save to file", exact: true }).click();
-  const scene = readFileSync(await (await downloaded).path(), "utf8");
-  await page.keyboard.press("Escape");
-  return scene;
-}
 
 test("compact diagram menu can save measured plans on short laptop screens", async ({
   page,

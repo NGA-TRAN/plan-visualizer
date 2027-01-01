@@ -67,6 +67,25 @@ function RunSettings({ run }: { run: QueryRun }) {
   );
 }
 
+function simulationHelp(run: QueryRun, previous: boolean) {
+  const inputs = run.simulationInputs;
+  const prior = "Uses the previous submission, not the edited draft.";
+  if (inputs?.status === "unavailable") {
+    const reason =
+      inputs.reason === "UNSUPPORTED_SOURCE" ||
+      inputs.reason === "NO_PHYSICAL_SCAN"
+        ? "Playback needs a supported data source."
+        : "Playback is unavailable for this submission.";
+    return `${previous ? prior + " " : ""}${reason} Use Visualize plan to see the diagram or Simulate plan for details.`;
+  }
+  const description = previous
+    ? prior
+    : "Uses the submitted plan and data without running SQL again.";
+  return run.request.action === "analyze"
+    ? `${description} Playback does not use execution metrics.`
+    : description;
+}
+
 type OutputProps = {
   completed: CompletedQuery;
   previous: boolean;
@@ -143,11 +162,7 @@ function SimulatePlan({
         id="simulation-help"
         className="basis-full text-xs text-gray-600 dark:text-gray-300"
       >
-        {previous
-          ? "Uses the previous submission, not the edited draft."
-          : "Uses the submitted plan and data without running SQL again."}
-        {run.request.action === "analyze" &&
-          " Playback does not use execution metrics."}
+        {simulationHelp(run, previous)}
       </span>
       {status === "failed" && (
         <span

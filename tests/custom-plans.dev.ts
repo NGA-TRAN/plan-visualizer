@@ -507,57 +507,29 @@ for (const [preset, operators] of [
   });
 }
 
-for (const [dataset, count, layout] of [
-  ["tiny-shop", 9, null],
-  ["medium-shop", 6, null],
-  ["bike-share", 5, "2 mixed-station partitions"],
-  ["bike-share", 5, "4 sorted station ranges"],
-] as const) {
-  for (const action of ["Run", "Explain", "Explain Analyze"]) {
-    test(`${layout ?? dataset}: every ${action} sample opens playback or an explicit unsupported plan`, async ({
-      page,
-    }) => {
-      await page.goto("./?tool=query");
-      await page.getByLabel("Dataset").selectOption(dataset);
-      const samples = page.getByLabel("Sample query");
-      const ids = await samples
-        .locator("option:enabled")
-        .evaluateAll((options) =>
-          options.map((option) => (option as HTMLOptionElement).value),
-        );
-      expect(ids).toHaveLength(count);
-      for (const id of ids) {
-        await samples.selectOption(id);
-        if (layout) await page.getByRole("radio", { name: layout }).check();
-        await button(page, action).click();
-        await expect(button(page, "Simulate plan")).toBeEnabled();
-        const output =
-          action === "Run"
-            ? page.getByRole("table", { name: "Query results" })
-            : page.locator("pre:visible").first();
-        const original = await output.innerText();
-        expect(original.length).toBeGreaterThan(0);
-        await button(page, "Simulate plan").click();
-        await expect(submissionButton(page, action)).toBeVisible();
-        if (["generated-series", "values"].includes(id)) {
-          await expect(
-            page.getByRole("heading", { name: "Simulation unavailable" }),
-          ).toBeVisible();
-          await expect(step(page)).toHaveCount(0);
-        } else {
-          await expect(step(page), id).toHaveValue("0");
-          await step(page).press("End");
-          await expect(simulation(page)).toContainText("Complete");
-        }
-        await button(page, "Back to query").click();
-        await expect(samples).toHaveValue(id);
-        if (layout)
-          await expect(page.getByRole("radio", { name: layout })).toBeChecked();
-        expect(await output.innerText()).toBe(original);
-      }
-    });
-  }
-}
+test("a failed Query Plans download retries the same submission without executing again", async ({
+  page,
+  context,
+}) => {
+  await observe(page);
+  await start(page);
+  const failed = "**/CustomPlansPanel-*.js";
+  await context.route(failed, async (route) => {
+    await expect(page.getByText("Loading Query Plans…")).toBeVisible();
+    await route.abort();
+  });
+  await button(page, "Simulate plan").click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not load Query Plans",
+  );
+  await context.unroute(failed);
+  await button(page, "Retry").click();
+  await expect(step(page)).toHaveValue("0");
+  await button(page, "Back to query").click();
+  await expect(draft(page)).toHaveValue(sample);
+  await expect(page.locator("html")).toHaveAttribute("data-calls", "explain+");
+  await expect(page.locator("html")).toHaveAttribute("data-resolutions", "1");
+});
 
 test("Join → Project: all three actions reproduce Int64 arithmetic and rewind the computed column", async ({
   page,

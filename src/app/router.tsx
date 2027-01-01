@@ -80,6 +80,7 @@ function loadPanel(source: string, attempt: number) {
 class ToolBoundary extends Component<
   PanelProps & {
     source: string;
+    label: string;
     unavailable: (retry: () => void) => ReactNode;
   }
 > {
@@ -104,7 +105,19 @@ class ToolBoundary extends Component<
     const { failed, Panel } = this.state;
     if (failed) return this.props.unavailable(this.retry);
     return (
-      <Suspense fallback={<LoadingSpinner />}>
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            className="flex items-center gap-2 py-4 text-sm text-gray-700 dark:text-gray-200"
+          >
+            <div aria-hidden>
+              <LoadingSpinner size="sm" />
+            </div>
+            Loading {this.props.label}…
+          </div>
+        }
+      >
         <Panel
           active={this.props.active}
           onSimulate={this.props.onSimulate}
@@ -194,6 +207,7 @@ function LocalWorkspace() {
         <div hidden={!query}>
           <ToolBoundary
             active={query}
+            label="Query Engine"
             source={queryPanelUrl}
             onSimulate={__CUSTOM_PLANS_ENABLED__ ? openCustomPlan : undefined}
             unavailable={(retry) => <QueryUnavailable retry={retry} />}
@@ -246,7 +260,7 @@ function LocalWorkspace() {
             </Button>
           )}
           {__CUSTOM_PLANS_ENABLED__ && custom && (
-            <span className="flex gap-2 text-xs text-gray-600 sm:ml-auto dark:text-gray-400">
+            <span className="flex flex-wrap items-center gap-2 text-xs text-gray-600 sm:ml-auto dark:text-gray-400">
               {__CUSTOM_PLANS_PREVIEW__ ? "Local preview" : "Build"} ·{" "}
               {__CUSTOM_PLANS_REVISION__.slice(0, 7)}
               {["LICENSE", "NOTICE"].map((name) => (
@@ -294,13 +308,13 @@ function LocalWorkspace() {
           )}
           <p>
             In Query Engine, choose a dataset and write SQL or pick a sample
-            query. Each dataset highlights a different aspect of query
-            execution.
+            query.
           </p>
           <p>
             Select <strong>Run</strong>, <strong>Explain</strong> or{" "}
             <strong>Explain Analyze</strong>, then choose{" "}
-            <strong>Simulate plan</strong> in the results to explore your plan.
+            <strong>Simulate plan</strong> in the results. Explain lets you
+            explore a supported plan without running the query.
           </p>
           <Button onClick={() => navigate(QUERY_ROUTE)}>
             Open Query Engine
@@ -316,11 +330,12 @@ function LocalWorkspace() {
         <div hidden={!currentCustom}>
           <ToolBoundary
             active={currentCustom}
+            label="Query Plans"
             source={customPlansPanelUrl}
             customPlan={customPlan}
             unavailable={(retry) => (
               <div role="alert" className="text-sm dark:text-gray-100">
-                Could not load Query Plans.{" "}
+                Could not load Query Plans. Check your connection and try again.{" "}
                 <Button size="sm" onClick={retry}>
                   Retry
                 </Button>
@@ -333,6 +348,7 @@ function LocalWorkspace() {
         <div hidden={!plans}>
           <ToolBoundary
             active={plans}
+            label={lessonsLabel}
             source={fullPlansPanelUrl}
             unavailable={(retry) => (
               <div role="alert" className="text-sm dark:text-gray-100">
@@ -349,6 +365,7 @@ function LocalWorkspace() {
         <div hidden={!basic}>
           <ToolBoundary
             active={basic}
+            label="Basic Operators"
             source={simulatorPanelUrl}
             unavailable={(retry) => (
               <div className="space-y-3 text-sm text-gray-900 dark:text-gray-100">
