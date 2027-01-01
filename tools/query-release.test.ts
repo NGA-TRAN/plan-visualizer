@@ -607,14 +607,14 @@ test("Query Plans checks the sidecar and pinned archive before unpacking", async
   const { pin, bytes } = fixture(t, "1.0.0");
   const get = t.mock.fn(async (url: string) =>
     url.endsWith(".sha256")
-      ? Buffer.from(`${sha(bytes)}  query-plans-alpha.2.tar.gz\n`)
+      ? Buffer.from(`${sha(bytes)}  query-plans-alpha.3.tar.gz\n`)
       : bytes,
   );
   await assert.rejects(prepareFullPlans(pin, get), /sidecar mismatch/);
   const [archive, sidecar] = get.mock.calls.map(({ arguments: [url] }) => url);
   assert.match(
     archive,
-    /^https:\/\/github\.com\/NGA-TRAN\/plan-simulator\/releases\/download\/query-plans-[a-f0-9]{40}\/query-plans-alpha\.2\.tar\.gz$/,
+    /^https:\/\/github\.com\/NGA-TRAN\/plan-simulator\/releases\/download\/query-plans-[a-f0-9]{40}\/query-plans-alpha\.3\.tar\.gz$/,
   );
   assert.equal(sidecar, `${archive}.sha256`);
   assert.throws(

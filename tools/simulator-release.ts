@@ -38,7 +38,6 @@ export const releases = "https://github.com/NGA-TRAN/plan-simulator/releases";
 export function approvedSimulator(): Pins {
   const revision = "2ad8efbcdd586d43cc981c592f29f1ccd6b6a18a";
   const alpha2 = "c1835bbe06494d1fce1a38d932869a51d7fcf411";
-  const alpha1 = "3f431a80a50b5236be4bcd6c4cdabdc256f222be";
   return {
     active: {
       revision,
@@ -61,18 +60,6 @@ export function approvedSimulator(): Pins {
           decision: `Apache-2.0, Basic Operators Alpha 2; ${releases}/tag/operators-${alpha2}`,
           approvedSha256:
             "bc76b08427d317530cd743cb5098fd514d27de872368d5262c7ec475500ae619",
-          browserUseAndCaching: true,
-          publicReleaseAndForks: true,
-        },
-      },
-      {
-        revision: alpha1,
-        sha256:
-          "f98fb8099d0c10c3f31884e87d5cfede4a2336c554506279421e8216fc57b3aa",
-        rights: {
-          decision: `Apache-2.0, Basic Operators Alpha 1; ${releases}/tag/operators-${alpha1}`,
-          approvedSha256:
-            "f98fb8099d0c10c3f31884e87d5cfede4a2336c554506279421e8216fc57b3aa",
           browserUseAndCaching: true,
           publicReleaseAndForks: true,
         },

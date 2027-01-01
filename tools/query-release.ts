@@ -40,24 +40,6 @@ export type ReleasePlan = {
 // Only source-controlled releases. Never resolve a moving npm tag or
 // accept an override from an archive, CLI flag or environment variable.
 export function approvedPlan(): ReleasePlan {
-  const alpha3: Approval = {
-    version: "0.1.0-alpha.3",
-    url: "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.3.tgz",
-    sha256: "eed7af5523d614970140129a775cd8fb6cc2ad487fd68eb677955f1ca00c5ac6",
-    rights: {
-      decision:
-        "Apache-2.0, Tiny shop and Bike share v1; https://github.com/NGA-TRAN/plan-query-engine/releases/tag/v0.1.0-alpha.3",
-      approvedSha256:
-        "eed7af5523d614970140129a775cd8fb6cc2ad487fd68eb677955f1ca00c5ac6",
-      browserUseAndCaching: true,
-      publicReleaseAndForks: true,
-      datasetsAndPresets: true,
-      licenseSha256:
-        "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
-      noticeSha256:
-        "29fd6f1d3bdb6cfd48cd9b35eda69c9ec963bf45ba62c77392658a859541933d",
-    },
-  };
   return {
     active: {
       version: "0.1.0-alpha.4",
@@ -78,8 +60,8 @@ export function approvedPlan(): ReleasePlan {
           "29fd6f1d3bdb6cfd48cd9b35eda69c9ec963bf45ba62c77392658a859541933d",
       },
     },
-    // f53772c uses the active alpha.4; 7e1694f still needs alpha.3.
-    previous: [null, alpha3],
+    // bd2c990 and f53772c both use the active alpha.4.
+    previous: [null, null],
   };
 }
 

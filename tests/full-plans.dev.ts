@@ -697,6 +697,49 @@ if (joinLesson) {
       .locator(".fp-pane")
       .filter({ has: page.getByRole("heading", { name, exact: true }) });
 
+  for (const [item, operator] of [
+    [lesson, "max"],
+    [joinLesson, "join"],
+  ] as const) {
+    test(`${item.presetId}: operator zoom is independent of the overview and other pane across navigation`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `${plans}&lesson=${item.id}&layout=ranges&sampleVersion=1`,
+      );
+      await compare(page).click();
+      const panes = page.locator(".fp-pane:visible");
+      await expect(panes).toHaveCount(2);
+      const left = panes.first();
+      const right = panes.last();
+      const leftZoom = left.locator(".fp-zoom output");
+      const rightZoom = right.locator(".fp-zoom output");
+      await left.getByRole("slider").fill("10");
+      await left.getByLabel("Zoom in").click();
+      const overview = await leftZoom.innerText();
+      const row = `[data-tree-node="${operator}"]`;
+      await left.locator(row).dblclick();
+      await right.locator(row).press("Enter");
+      await expect(button(page, "Fit operator")).toHaveCount(2);
+      const other = await rightZoom.innerText();
+      const initial = parseInt(await leftZoom.innerText(), 10);
+      await left.getByLabel("Zoom in").click();
+      await expect(leftZoom).toHaveText(`${initial + 25}%`);
+      await expect(rightZoom).toHaveText(other);
+      await left.getByRole("button", { name: "Open in Query Engine" }).click();
+      await button(page, "Back to Simulator").click();
+      await expect(button(page, "Play both")).toBeVisible();
+      await expect(leftZoom).toHaveText(`${initial + 25}%`);
+      await expect(rightZoom).toHaveText(other);
+      await left.getByRole("button", { name: "Back to plan" }).click();
+      await expect(leftZoom).toHaveText(overview);
+      await expect(left.getByRole("slider")).toHaveValue("10");
+      await expect(
+        right.getByRole("button", { name: "Fit operator" }),
+      ).toBeVisible();
+    });
+  }
+
   test.describe("narrow touch workspace", () => {
     test.use({
       hasTouch: true,
@@ -724,6 +767,13 @@ if (joinLesson) {
       const position = await step(page).inputValue();
       await button(page, "Inspect operator").tap();
       await expect(page.getByTestId("join-flow-scroll")).toBeVisible();
+      await button(page, "Compact view").tap();
+      await button(page, "Zoom in").tap();
+      await button(page, "Fit operator").tap();
+      const diagram = page.getByTestId("join-flow-scroll");
+      await expect
+        .poll(() => diagram.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
       await button(page, "Back to plan").tap();
       await expect(step(page)).toHaveValue(position);
     });
