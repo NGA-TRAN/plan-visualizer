@@ -13,28 +13,23 @@ Visualize Apache DataFusion physical execution plans as interactive, color-coded
 - Use light/dark themes, desktop/mobile layouts, and offline access after the app is cached.
 
 **[Query Engine (Alpha)](docs/query-engine-alpha.md)** is optional. Use the
-sidebar to run SQL against Tiny shop or Bike share, inspect results, and
-visualize the resulting DataFusion plan. SQL runs in the browser using
+sidebar to run SQL against Tiny shop, Medium shop or Bike share. After **Run**,
+**Explain** or **Explain Analyze**, choose **Visualize plan** for a diagram
+or **Simulate plan** to follow the rows. SQL runs in the browser using
 [Plan Query Engine](https://github.com/NGA-TRAN/plan-query-engine).
 Start online for the first query. Opening the Visualizer alone does not
 download the engine.
 
 **[Plan Simulator (Alpha)](https://nga-tran.github.io/plan-visualizer/?tool=simulator)**
-offers 12 Basic Operators and [Query Plans](https://nga-tran.github.io/plan-visualizer/?tool=simulator&view=plans)
-from [plan-simulator](https://github.com/NGA-TRAN/plan-simulator).
-Choose an operator, then play or step through its example. Try **Fetch** in
-Sort to explore TopK, or combine **Skip** and **Fetch** in SortPreservingMergeExec
-to see how ordered OFFSET works. Switching tools pauses the lesson and keeps
-your position. Examples run in your browser and use illustrative timing.
-Start online: lessons load when you open Simulator, and the DataFusion runtime
-loads only when a lesson needs it. **Simulator license** and **Simulator notices**
-are beside the build number. Lessons use built-in examples, not pasted plans or
-Query Engine results.
+offers three ways to explore execution with [plan-simulator](https://github.com/NGA-TRAN/plan-simulator):
 
-In **Query Plans**, compare the two physical plans for Bike share’s **Peak hour
-counts** sample. Open **Plan tree** on either side to inspect an operator during
-playback. **View SQL & plan** shows the inputs; **Open in Query Engine** opens
-an editable example for that layout without running SQL or replacing your draft.
+- **Basic Operators** — step through 12 examples. Try **Fetch** in Sort to explore TopK, or combine **Skip** and **Fetch** in SortPreservingMergeExec to see how ordered OFFSET works.
+- **[Query Plans](docs/query-engine-alpha.md#simulate-your-own-query-plan)** — simulate a supported physical plan from Query Engine, including edited SQL. **Explain** is enough. Playback uses the original submission and data without running SQL again.
+- **[Plan Lessons](https://nga-tran.github.io/plan-visualizer/?tool=simulator&view=plans)** — compare two data layouts in either Bike share **Peak hour counts** lesson. Inspect operators in **Plan tree** or use **Open in Query Engine** for an editable example without replacing your draft.
+
+Start online to load each mode on demand. Switching tools pauses playback
+and keeps your position. Execution timing is illustrative. See the
+[release notes](docs/query-plans-release.md) for sample coverage and limitations.
 
 Share links contain compressed plan text and display settings and need no backend or account. Manual diagram edits are saved through JSON export. Very large plans must be shared as text files.
 

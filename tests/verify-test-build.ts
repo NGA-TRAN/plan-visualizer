@@ -5,6 +5,9 @@ import { join, relative, sep } from "node:path";
 import { loadQueryAssets } from "../tools/query-preview";
 import {
   alpha,
+  customReview,
+  customRevision,
+  digest,
   fullPlansEnabled,
   preview,
   release,
@@ -56,10 +59,34 @@ export default async function verifyTestBuild(config: FullConfig) {
     files.filter((f) => /^assets\/FullPlansPanel-[\w-]+\.js$/.test(f)).length,
     fullPlansEnabled ? 1 : 0,
   );
+  assert.equal(
+    files.filter((f) => /^assets\/CustomPlansPanel-[\w-]+\.js$/.test(f)).length,
+    customReview ? 1 : 0,
+  );
+  // The release verifier separately checks retained notices for older tabs.
+  if (customRevision) {
+    for (const name of ["LICENSE", "NOTICE"])
+      assert(files.includes(`custom-plans/${customRevision}/${name}.txt`));
+  } else if (!release) {
+    assert(!files.some((file) => file.startsWith("custom-plans/")));
+  }
   for (const file of files) {
     const contents = /\.(js|html)$/.test(file)
       ? await readFile(join(testSite, file), "utf8")
       : "";
+    // A v2 runtime retained for an older tab still contains the resolver.
+    // It is verified byte-for-byte by the release tool, not part of this UI.
+    const historicalEngine =
+      release &&
+      file.startsWith("query-engine/") &&
+      !file.startsWith(`query-engine/${digest}/`);
+    if ((!customReview && !historicalEngine) || file === "sw.js") {
+      assert.doesNotMatch(
+        contents,
+        /CustomPlansPanel-|Custom Plans|resolveSimulationInputs|parsePhysicalPlanStrict|Simulate plan|view=custom|Open plan lesson|New plan in Query Engine/,
+        `Unexpected experimental simulation in ${file}`,
+      );
+    }
     if (!fullPlansEnabled || file === "sw.js") {
       assert.doesNotMatch(
         contents,

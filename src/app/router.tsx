@@ -12,7 +12,14 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { ArrowLeft, Box, Maximize2, Minimize2, Network } from "lucide-react";
+import {
+  ArrowLeft,
+  Box,
+  FileInput,
+  Maximize2,
+  Minimize2,
+  Network,
+} from "lucide-react";
 import {
   createBrowserRouter,
   Outlet,
@@ -23,9 +30,14 @@ import {
 import queryPanelUrl from "virtual:query-panel-url";
 import simulatorPanelUrl from "virtual:simulator-panel-url";
 import fullPlansPanelUrl from "virtual:full-plans-panel-url";
+import customPlansPanelUrl from "virtual:custom-plans-panel-url";
+import type {
+  CustomPlanSession,
+  OpenCustomPlan,
+} from "@/features/simulator/customPlans";
 import { AlphaToolLabel } from "@/features/navigation/components/AlphaToolLabel";
 import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
-import { activeTool } from "@/features/navigation/toolRoutes";
+import { activeTool, QUERY_ROUTE } from "@/features/navigation/toolRoutes";
 import { Button, LoadingSpinner } from "@/shared/components";
 import {
   Sidebar,
@@ -50,7 +62,11 @@ const PlanVisualizerPage = lazy(() =>
   ),
 );
 
-type PanelProps = { active: boolean };
+type PanelProps = {
+  active: boolean;
+  onSimulate?: OpenCustomPlan;
+  customPlan?: CustomPlanSession;
+};
 
 function loadPanel(source: string, attempt: number) {
   const url = attempt ? `${source}?retry=${attempt}` : source;
@@ -64,6 +80,7 @@ function loadPanel(source: string, attempt: number) {
 class ToolBoundary extends Component<
   PanelProps & {
     source: string;
+    label: string;
     unavailable: (retry: () => void) => ReactNode;
   }
 > {
@@ -88,12 +105,37 @@ class ToolBoundary extends Component<
     const { failed, Panel } = this.state;
     if (failed) return this.props.unavailable(this.retry);
     return (
-      <Suspense fallback={<LoadingSpinner />}>
-        <Panel active={this.props.active} />
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            className="flex items-center gap-2 py-4 text-sm text-gray-700 dark:text-gray-200"
+          >
+            <div aria-hidden>
+              <LoadingSpinner size="sm" />
+            </div>
+            Loading {this.props.label}…
+          </div>
+        }
+      >
+        <Panel
+          active={this.props.active}
+          onSimulate={this.props.onSimulate}
+          customPlan={this.props.customPlan}
+        />
       </Suspense>
     );
   }
 }
+
+const lessonsLabel = __CUSTOM_PLANS_ENABLED__ ? "Plan Lessons" : "Query Plans";
+const simulatorModes = [
+  { id: "basic", label: "Basic Operators", Icon: Box },
+  ...(__CUSTOM_PLANS_ENABLED__
+    ? [{ id: "custom", label: "Query Plans", Icon: FileInput }]
+    : []),
+  { id: "plans", label: lessonsLabel, Icon: Network },
+];
 
 function LocalWorkspace() {
   const location = useLocation();
@@ -101,21 +143,50 @@ function LocalWorkspace() {
   const tool = activeTool(location);
   const query = tool?.id === "query";
   const simulator = __SIMULATOR_ENABLED__ && tool?.id === "simulator";
-  const [lastPlans, setLastPlans] = useState(false);
+  const [lastMode, setLastMode] = useState("basic");
+  const [customPlan, setCustomPlan] = useState<CustomPlanSession>();
   const view = new URLSearchParams(location.search).get("view");
   const navigation = useNavigationType();
   // A fresh sidebar visit resumes the last mode. Record it in this history
   // entry so Back to an earlier plain Simulator URL still means Basic.
-  const resumePlans = !view && lastPlans && navigation === "PUSH";
-  const plans =
-    __FULL_PLANS_ENABLED__ && simulator && (view === "plans" || resumePlans);
+  const resume =
+    simulator && !view && lastMode !== "basic" && navigation === "PUSH";
+  const mode = resume ? lastMode : view;
+  const plans = __FULL_PLANS_ENABLED__ && simulator && mode === "plans";
+  const custom = __CUSTOM_PLANS_ENABLED__ && simulator && mode === "custom";
+  const currentMode = custom ? "custom" : plans ? "plans" : "basic";
+  const currentId = customPlan?.navigationRequestId;
   useEffect(() => {
-    if (__FULL_PLANS_ENABLED__ && simulator && resumePlans) {
-      navigate("/?tool=simulator&view=plans", { replace: true });
+    if (resume) {
+      navigate(`/?tool=simulator&view=${lastMode}`, {
+        replace: true,
+        state:
+          lastMode === "custom" && currentId
+            ? { customSession: currentId }
+            : null,
+      });
     }
-  }, [navigate, simulator, resumePlans]);
-  if (simulator && plans !== lastPlans) setLastPlans(plans);
-  const basic = simulator && !plans;
+  }, [navigate, resume, lastMode, currentId]);
+  if (simulator && currentMode !== lastMode) setLastMode(currentMode);
+  const basic = simulator && !plans && !custom;
+  const openCustomPlan: OpenCustomPlan = (request) => {
+    const navigationRequestId = crypto.randomUUID();
+    setCustomPlan({ request, navigationRequestId });
+    navigate("/?tool=simulator&view=custom", {
+      state: { customNavigation: navigationRequestId },
+    });
+  };
+  // Only a direct handoff has a query result one step back. Mode switches
+  // and sidebar visits also bind to the session, but are not handoffs.
+  const customNavigation = location.state?.customNavigation;
+  const historyId = customNavigation ?? location.state?.customSession;
+  const currentCustom =
+    custom && !!customPlan && (resume || historyId === currentId);
+  function selectMode(id: string) {
+    navigate(`/?tool=simulator&view=${id}`, {
+      state: id === "custom" && currentId ? { customSession: currentId } : null,
+    });
+  }
   const [visitedQuery, setVisitedQuery] = useState(query);
   const [visitedSimulator, setVisitedSimulator] = useState(basic);
   const [visitedPlans, setVisitedPlans] = useState(plans);
@@ -136,7 +207,9 @@ function LocalWorkspace() {
         <div hidden={!query}>
           <ToolBoundary
             active={query}
+            label="Query Engine"
             source={queryPanelUrl}
+            onSimulate={__CUSTOM_PLANS_ENABLED__ ? openCustomPlan : undefined}
             unavailable={(retry) => <QueryUnavailable retry={retry} />}
           />
         </div>
@@ -148,31 +221,34 @@ function LocalWorkspace() {
             aria-label="Simulator mode"
             className="flex w-full gap-2 border-b border-gray-200 sm:w-auto sm:gap-5 dark:border-gray-700"
           >
-            {(["basic", "plans"] as const).map((mode) => {
-              const selected = mode === "plans" ? plans : basic;
-              const Icon = mode === "plans" ? Network : Box;
+            {simulatorModes.map(({ id, label, Icon }) => {
+              const selected = id === currentMode;
               return (
                 <button
-                  key={mode}
+                  key={id}
                   type="button"
                   aria-pressed={selected}
                   className={cn(
                     "-mb-px flex min-h-11 flex-auto items-center justify-center gap-1.5 rounded-t-md border-b-3 px-1 text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 sm:gap-2 sm:px-2 sm:text-xl",
+                    __CUSTOM_PLANS_ENABLED__ &&
+                      "max-sm:flex-1 max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:py-1.5 max-sm:text-xs",
                     selected
                       ? "border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300"
                       : "cursor-pointer border-transparent text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
                   )}
                   onClick={() => {
-                    if (!selected) navigate(`/?tool=simulator&view=${mode}`);
+                    if (!selected) selectMode(id);
                   }}
                 >
                   <Icon aria-hidden className="size-5 shrink-0 sm:size-6" />
-                  {mode === "plans" ? "Query Plans" : "Basic Operators"}
+                  {label}
                 </button>
               );
             })}
           </div>
-          {plans && typeof location.state?.navigationRequestId === "string" && (
+          {((plans &&
+            typeof location.state?.navigationRequestId === "string") ||
+            (currentCustom && customNavigation)) && (
             <Button
               size="sm"
               variant="ghost"
@@ -183,12 +259,28 @@ function LocalWorkspace() {
               Back to query
             </Button>
           )}
+          {__CUSTOM_PLANS_ENABLED__ && custom && (
+            <span className="flex flex-wrap items-center gap-2 text-xs text-gray-600 sm:ml-auto dark:text-gray-400">
+              Build · {__CUSTOM_PLANS_REVISION__.slice(0, 7)}
+              {["LICENSE", "NOTICE"].map((name) => (
+                <a
+                  key={name}
+                  className="underline"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={`${import.meta.env.BASE_URL}custom-plans/${__CUSTOM_PLANS_REVISION__}/${name}.txt`}
+                >
+                  {name === "LICENSE" ? "License" : "Notices"}
+                </a>
+              ))}
+            </span>
+          )}
           {plans && (
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 sm:ml-auto dark:text-gray-400">
               Build {__FULL_PLANS_REVISION__.slice(0, 7)}
               {[
-                ["LICENSE", "Query Plans license"],
-                ["NOTICE", "Query Plans notices"],
+                ["LICENSE", `${lessonsLabel} license`],
+                ["NOTICE", `${lessonsLabel} notices`],
                 ["SAMPLE_NOTICE", "Sample attribution"],
               ].map(([name, label]) => (
                 <a
@@ -205,14 +297,61 @@ function LocalWorkspace() {
           )}
         </div>
       )}
+      {__CUSTOM_PLANS_ENABLED__ && custom && !currentCustom && (
+        <section className="card space-y-3 p-5 text-sm text-gray-700 dark:text-gray-200">
+          <h2 className="text-lg font-semibold">Simulate a physical plan</h2>
+          {historyId && (
+            <p role="status">
+              This simulation is no longer available in this tab.
+            </p>
+          )}
+          <p>
+            In Query Engine, choose a dataset and write SQL or pick a sample
+            query.
+          </p>
+          <p>
+            Select <strong>Run</strong>, <strong>Explain</strong> or{" "}
+            <strong>Explain Analyze</strong>, then choose{" "}
+            <strong>Simulate plan</strong> in the results. Explain lets you
+            explore a supported plan without running the query.
+          </p>
+          <Button onClick={() => navigate(QUERY_ROUTE)}>
+            Open Query Engine
+          </Button>
+          {customPlan && (
+            <Button variant="ghost" onClick={() => selectMode("custom")}>
+              Return to current simulation
+            </Button>
+          )}
+        </section>
+      )}
+      {__CUSTOM_PLANS_ENABLED__ && customPlan && (
+        <div hidden={!currentCustom}>
+          <ToolBoundary
+            active={currentCustom}
+            label="Query Plans"
+            source={customPlansPanelUrl}
+            customPlan={customPlan}
+            unavailable={(retry) => (
+              <div role="alert" className="text-sm dark:text-gray-100">
+                Could not load Query Plans. Check your connection and try again.{" "}
+                <Button size="sm" onClick={retry}>
+                  Retry
+                </Button>
+              </div>
+            )}
+          />
+        </div>
+      )}
       {__FULL_PLANS_ENABLED__ && visitedPlans && (
         <div hidden={!plans}>
           <ToolBoundary
             active={plans}
+            label={lessonsLabel}
             source={fullPlansPanelUrl}
             unavailable={(retry) => (
               <div role="alert" className="text-sm dark:text-gray-100">
-                Could not load Query Plans.{" "}
+                Could not load {lessonsLabel}.{" "}
                 <Button size="sm" onClick={retry}>
                   Retry
                 </Button>
@@ -225,6 +364,7 @@ function LocalWorkspace() {
         <div hidden={!basic}>
           <ToolBoundary
             active={basic}
+            label="Basic Operators"
             source={simulatorPanelUrl}
             unavailable={(retry) => (
               <div className="space-y-3 text-sm text-gray-900 dark:text-gray-100">

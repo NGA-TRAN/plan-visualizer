@@ -7,7 +7,7 @@ import { basename, join, resolve } from "node:path";
 import { unpackUstar } from "./query-archive.ts";
 import { verifyFullPlans, verifyFullPlansFiles } from "./full-plans-release.ts";
 import {
-  approvedPlan,
+  lessonEngine,
   browserTestMode,
   buildRelease,
   prepareRelease,
@@ -63,21 +63,19 @@ assert.equal(
   "433d1ce4b267fcf6b43986db52ff7bd2fcb67de161ae07c760aeec65680cad1e",
 );
 const simulator = { active, retained: [] };
-const plan = approvedPlan();
-assert(plan.active);
 const plans = candidateFiles(
   plansDir,
   "ab00793ec4794c4d2273f8372a10f6c0511e20ddba169d7a7c9e0fb388fe1c99",
   2 * 1024 * 1024,
 );
-const fullPlans = verifyFullPlansFiles(plans, plan.active, {
+const fullPlans = verifyFullPlansFiles(plans, lessonEngine, {
   revision: "f3686b2f196c61136f0723db50ffd3c424cfa115",
   sumsSha: "2e3c1c365b20f89056053f35642a956c56b0daf8e4eaa900750c7086da089ff6",
   presets: ["hourly-peak", "hourly-peak-join"],
 });
 
 process.env.GITHUB_PAGES = "true";
-const query = await prepareRelease({ active: plan.active, previous: [] });
+const query = await prepareRelease({ active: lessonEngine, previous: [] });
 console.log(
   `Local review: Basic Operators ${active.revision}, Query Plans ${fullPlans.revision}`,
 );

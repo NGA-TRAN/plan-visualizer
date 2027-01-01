@@ -34,9 +34,11 @@ test("Visualizer alone never fetches or caches optional tools", async ({
 
   await page.goto("./");
   await expect(page.locator("#plan-input")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Query Engine/ })).toHaveCount(
-    local || alpha ? 1 : 0,
-  );
+  for (const name of ["Query Engine (Alpha)", "Open Query Engine"]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(
+      local || alpha ? 1 : 0,
+    );
+  }
   await expect(page.getByRole("link", { name: /Plan Simulator/ })).toHaveCount(
     simulatorEnabled ? 1 : 0,
   );
@@ -67,7 +69,9 @@ test("Visualizer alone never fetches or caches optional tools", async ({
     [...requests, ...cached].filter(
       (path) =>
         engineAsset.test(path) ||
-        /SimulatorPanel-|\/simulator\/|\/datafusion\//.test(path),
+        /SimulatorPanel-|(?:Full|Custom)PlansPanel-|\/(?:simulator|custom-plans|full-plans|datafusion)\//.test(
+          path,
+        ),
     ),
   ).toEqual([]);
   // Encoded plans already use the host's zstd decoder.

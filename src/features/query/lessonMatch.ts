@@ -1,4 +1,5 @@
 import type { Example, Lesson } from "@/features/navigation/fullPlans";
+import { sortedScanSettings } from "./bikeShare";
 import type { DatasetManifest, OptimizerSetting } from "./engine";
 import type { parseOptimizer } from "./optimizer";
 
@@ -52,14 +53,20 @@ export function matchLesson(
       Number(options.batchSize) !== profile.batchSize
     )
       continue;
-    // Preview length doesn't affect the plan. An explicit default has the
-    // same effect as omitting the setting, regardless of text formatting.
-    if (
+    // Accept the exact lesson profile and the verified four-range variant.
+    // Never ignore arbitrary scan overrides or change the lesson's own draft.
+    const matches = (expected: typeof profile.optimizer) =>
       catalog.every(
         ({ name, default: fallback }) =>
-          (optimizer.values[name] ?? fallback) ===
-          (profile.optimizer[name] ?? fallback),
-      )
+          (optimizer.values[name] ?? fallback) === (expected[name] ?? fallback),
+      );
+    if (
+      matches(profile.optimizer) ||
+      (__CUSTOM_PLANS_ENABLED__ &&
+        options.rangeLayout &&
+        profile.targetPartitions === 4 &&
+        ["hourly-peak", "hourly-peak-join"].includes(lesson.presetId) &&
+        matches({ ...profile.optimizer, ...sortedScanSettings }))
     )
       return { lesson, layout };
   }

@@ -1,35 +1,41 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { expect, test, type Locator } from "@playwright/test";
 import { gzipSync } from "node:zlib";
-import { alpha, digest, release } from "./query-mode";
+import { exportScene, useDownloads } from "./diagram";
+import { alpha, customReview, digest, release } from "./query-mode";
 
 const sql = "SELECT id, amount FROM orders WHERE id = 101";
+const initialDraft = customReview
+  ? "SELECT id, amount FROM orders"
+  : /INNER JOIN users/;
 const title = "Query Engine (Alpha)";
 const runtime = `query-engine/${alpha ? `${digest}/` : ""}`;
+const sortedSettings = (threshold: string) =>
+  customReview
+    ? `${threshold}\nrepartition_file_scans = false\npreserve_file_partitions = 4`
+    : threshold;
+const restoreLabel = customReview
+  ? "Restore recommended settings"
+  : "Restore sample settings";
 
-// Exercise browser downloads instead of a native OS file picker.
-function useDownloads() {
-  for (const method of [
-    "showSaveFilePicker",
-    "showOpenFilePicker",
-    "showDirectoryPicker",
-  ]) {
-    Reflect.deleteProperty(window, method);
+test("compact diagram menu can save measured plans on short laptop screens", async ({
+  page,
+}) => {
+  await page.addInitScript(useDownloads);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("./?tool=query");
+  await page.getByLabel("SQL draft").fill(sql);
+  await page.getByRole("button", { name: "Explain Analyze" }).click();
+  await page.getByRole("button", { name: "Visualize plan" }).click();
+  await expect(
+    page.locator(".excalidraw:visible canvas").first(),
+  ).toBeVisible();
+  for (const height of [720, 768]) {
+    await page.setViewportSize({ width: 1280, height });
+    const scene = await exportScene(page);
+    expect(scene).toContain("FilterExec");
+    expect(scene).toContain("DataSourceExec");
   }
-}
-
-async function exportScene(page: Page) {
-  await page
-    .locator(".excalidraw:visible")
-    .getByTestId("main-menu-trigger")
-    .click();
-  await page.getByText("Save to...", { exact: true }).click();
-  const downloaded = page.waitForEvent("download", { timeout: 10000 });
-  await page.getByRole("button", { name: "Save to file", exact: true }).click();
-  const scene = readFileSync(await (await downloaded).path(), "utf8");
-  await page.keyboard.press("Escape");
-  return scene;
-}
+});
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`only (Alpha) is red in ${colorScheme} Query Engine labels`, async ({
@@ -99,7 +105,7 @@ test("the shared header follows the active tool, not the contents of the editor"
   await page.goto("./");
   await checkHeader("Plan Visualizer", "plan-viz");
   await page.locator("#plan-input").fill("unsaved plan");
-  await page.getByRole("link", { name: title }).click();
+  await page.getByRole("link", { name: "Open Query Engine" }).click();
   await expect(
     page.getByText("Apache DataFusion 56 · Runs locally in your browser"),
   ).toBeVisible();
@@ -192,7 +198,7 @@ test("a real query and diagram retain both drafts and the shared scene", async (
   await expect(page).toHaveURL(baseURL + "?tool=query");
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   const draft = page.getByRole("textbox", { name: "SQL draft" });
-  await expect(draft).toHaveValue(/INNER JOIN users/);
+  await expect(draft).toHaveValue(initialDraft);
   expect(page.workers()).toHaveLength(0);
   expect(requests.filter((url) => url.includes("/query-engine/"))).toHaveLength(
     1,
@@ -267,7 +273,9 @@ test("catalog, bounded preview, Explain and measured join diagrams use real SQL"
   });
   await page.goto("./?tool=query");
   const dataset = page.getByRole("combobox", { name: "Dataset" });
-  await expect(dataset.getByRole("option").first()).toHaveText("Tiny shop");
+  await expect(dataset.getByRole("option").first()).toHaveText(
+    customReview ? "Tiny shop · How operators work" : "Tiny shop",
+  );
   await expect(dataset).toHaveValue("tiny-shop");
   await expect(page.getByLabel("Batch size")).toHaveValue("3");
   const schema = page.getByRole("complementary", { name: "Schema" });
@@ -302,6 +310,11 @@ test("catalog, bounded preview, Explain and measured join diagrams use real SQL"
   const results = page.getByRole("table", { name: "Query results" });
   await expect(results.getByRole("cell")).toHaveText(["pro", "5", "220"]);
   await expect(page.getByText(/2 rows · Preview truncated/)).toBeVisible();
+  const summary = await page.getByText(/ms wall time/).boundingBox();
+  const visualize = await page
+    .getByRole("button", { name: "Visualize plan" })
+    .boundingBox();
+  expect(visualize!.y).toBeGreaterThan(summary!.y + summary!.height);
   await page.getByRole("button", { name: "Explain", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Logical plan" }),
@@ -366,6 +379,7 @@ test("Bike share runs separately from Tiny shop without external data", async ({
   const batch = page.getByLabel("Batch size");
   const preset = page.getByLabel("Sample query");
   await expect(dataset).toHaveValue("tiny-shop");
+  await expect(preset).toHaveValue(customReview ? "scan" : "join-agg-sort");
   if (alpha) {
     // Keep the host notices distinct from the optional engine's notices.
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -400,9 +414,18 @@ test("Bike share runs separately from Tiny shop without external data", async ({
   await expect(batch).toHaveValue("3");
   await draft.fill(sql);
   const names = await dataset.locator("option").allTextContents();
-  expect(names).toEqual(["Tiny shop", "Bike share"]);
+  expect(names).toEqual(
+    customReview
+      ? [
+          "Tiny shop · How operators work",
+          "Medium shop · Parallel execution",
+          "Bike share · Data layout and optimization",
+        ]
+      : ["Tiny shop", "Bike share"],
+  );
   await dataset.selectOption("bike-share");
   await expect(batch).toHaveValue("1024");
+  await expect(preset).toHaveValue("hourly-peak");
   const queries = await preset
     .locator("option:enabled")
     .evaluateAll((options) =>
@@ -515,7 +538,7 @@ test("Bike share exposes both layouts above the draft and lets users override a 
   await expect(ranges).toBeChecked();
   await expect(page.getByLabel("Target partitions")).toHaveValue("4");
   await expect(page.getByLabel("Optimizer settings")).toHaveValue(
-    "subset_repartition_threshold = 0",
+    sortedSettings("subset_repartition_threshold = 0"),
   );
   const peakSql = await draft.inputValue();
   await mixed.check();
@@ -546,8 +569,8 @@ test("Bike share exposes both layouts above the draft and lets users override a 
   await mixed.check();
   await expect(draft).toHaveValue(sampleSql);
   await expect(sample).toHaveValue("hourly-peak-join");
-  const restore = page.getByRole("button", { name: "Restore sample settings" });
-  await expect(restore).toBeVisible();
+  const restore = page.getByRole("button", { name: restoreLabel });
+  await expect(restore).toHaveCount(customReview ? 0 : 1);
   await expect(page.getByLabel("Target partitions")).toHaveValue("4");
   await expect(
     page.getByText(/DataFusion optimizer.*1 override/),
@@ -583,9 +606,13 @@ test("Bike share sample settings depend on the selected sample, not the previous
   const mixed = page.getByRole("radio", { name: "2 mixed-station partitions" });
   const ranges = page.getByRole("radio", { name: "4 sorted station ranges" });
   const target = page.getByLabel("Target partitions");
-  const restore = page.getByRole("button", { name: "Restore sample settings" });
+  const restore = page.getByRole("button", { name: restoreLabel });
   const settings = page.getByLabel("Optimizer settings");
-  const joinOverride = "hash_join_single_partition_threshold = 0";
+  const joinOverride = sortedSettings(
+    "hash_join_single_partition_threshold = 0",
+  );
+  const peakOverride = sortedSettings("subset_repartition_threshold = 0");
+  const count = customReview ? "3 overrides" : "1 override";
   const draft = page.getByLabel("SQL draft");
   const summary = page.getByText(/DataFusion optimizer/);
   await expect(settings).toBeVisible();
@@ -597,6 +624,11 @@ test("Bike share sample settings depend on the selected sample, not the previous
   await settings.fill("subset_repartition_threshold = 7");
   await sample.selectOption("station-activity");
   await expect(mixed).toBeChecked();
+  if (customReview) {
+    await expect(target).toHaveValue("8");
+    await expect(settings).toHaveValue("subset_repartition_threshold = 7");
+    await restore.click();
+  }
   await expect(target).toHaveValue("2");
   await expect(settings).toHaveValue("");
   await expect(restore).toHaveCount(0);
@@ -607,33 +639,46 @@ test("Bike share sample settings depend on the selected sample, not the previous
   await sample.selectOption("hourly-peak");
   await expect(ranges).toBeChecked();
   await expect(target).toHaveValue("4");
-  await expect(summary).toContainText("1 override");
-  await expect(settings).toHaveValue("subset_repartition_threshold = 0");
+  await expect(summary).toContainText(count);
+  await expect(settings).toHaveValue(peakOverride);
   await page.getByRole("button", { name: "DataFusion defaults" }).click();
   await expect(settings).toHaveValue("");
   await restore.click();
-  await expect(settings).toHaveValue("subset_repartition_threshold = 0");
+  await expect(settings).toHaveValue(peakOverride);
   await sample.selectOption("hourly-peak-join");
   const sampleSql = await draft.inputValue();
   await expect(settings).toBeVisible();
   await expect(settings).toHaveValue(joinOverride);
-  await expect(summary).toContainText("1 override");
+  await expect(summary).toContainText(count);
   await settings.fill(`  datafusion.optimizer.${joinOverride} \n`);
   await expect(restore).toHaveCount(0);
   await settings.fill(`${joinOverride}\nsubset_repartition_threshold = 3`);
-  await expect(summary).toContainText("2 overrides");
+  await expect(summary).toContainText(
+    customReview ? "4 overrides" : "2 overrides",
+  );
   await expect(restore).toBeVisible();
   await summary.click();
   await expect(settings).toBeHidden();
   await mixed.check();
+  if (customReview)
+    await expect(settings).toHaveValue(
+      `${joinOverride}\nsubset_repartition_threshold = 3`,
+    );
   await target.fill("3");
   await restore.click();
   await expect(restore).toHaveCount(0);
+  if (customReview) {
+    await expect(mixed).toBeChecked();
+    await expect(settings).toHaveValue(
+      "hash_join_single_partition_threshold = 0",
+    );
+    await ranges.check();
+  }
   await expect(ranges).toBeChecked();
   await expect(target).toHaveValue("4");
   await expect(settings).toBeVisible();
   await expect(settings).toHaveValue(joinOverride);
-  await expect(summary).toContainText("1 override");
+  await expect(summary).toContainText(count);
   await expect(page.getByLabel("Batch size")).toHaveValue("256");
   await expect(page.getByLabel("Preview rows")).toHaveValue("12");
   await expect(draft).toHaveValue(sampleSql);
@@ -830,6 +875,7 @@ test("Tiny shop joins honor optimizer overrides across all actions and dataset s
     await expect(page.getByText(/DataFusion optimizer/)).toHaveCount(0);
     return;
   }
+  await page.getByLabel("Sample query").selectOption("join-agg-sort");
   await page.getByLabel("Target partitions").fill("4");
   await page.getByText(/DataFusion optimizer/).click();
   const button = (name: string) =>
@@ -868,7 +914,9 @@ test("Tiny shop joins honor optimizer overrides across all actions and dataset s
   }
   await dataset.selectOption("bike-share");
   await page.getByLabel("Sample query").selectOption("hourly-peak-join");
-  await expect(editor).toHaveValue("hash_join_single_partition_threshold = 0");
+  await expect(editor).toHaveValue(
+    sortedSettings("hash_join_single_partition_threshold = 0"),
+  );
   await dataset.selectOption("tiny-shop");
   await expect(editor).toBeVisible();
   await expect(editor).toHaveValue("prefer_hash_join = false");
@@ -892,7 +940,7 @@ test("results and diagrams retain submitted layout and optimizer settings until 
   const override = "hash_join_single_partition_threshold = 0";
   await expect(
     page.getByRole("button", { name: "Run", exact: true }),
-  ).toBeInViewport();
+  ).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(output).toContainText(ranges);
   await expect(output).toContainText(override);
@@ -911,7 +959,7 @@ test("results and diagrams retain submitted layout and optimizer settings until 
   await page.getByRole("button", { name: "Explain", exact: true }).click();
   await expect(output).toContainText(mixed);
   await expect(output).toContainText("Optimizer: defaults");
-  await page.getByRole("button", { name: "Restore sample settings" }).click();
+  await page.getByRole("button", { name: restoreLabel }).click();
   await expect(output).toContainText("Previous");
   await expect(output).toContainText(mixed);
   await page.getByRole("button", { name: "Visualize plan" }).click();
@@ -925,7 +973,7 @@ test("results and diagrams retain submitted layout and optimizer settings until 
   ).toBeVisible();
   await page.getByRole("button", { name: "Back to query" }).click();
   await page.getByRole("button", { name: "Explain Analyze" }).click();
-  await expect(output).toContainText(ranges);
+  await expect(output).toContainText(customReview ? mixed : ranges);
   await expect(output).toContainText(override);
   await expect(output).not.toContainText("Previous");
 });
@@ -1058,7 +1106,9 @@ test("range samples use declared order; changing settings or layout changes the 
   }
   const settings = page.getByLabel("Optimizer settings");
   await settings.fill(
-    "datafusion.optimizer.hash_join_single_partition_threshold=0",
+    sortedSettings(
+      "datafusion.optimizer.hash_join_single_partition_threshold=0",
+    ),
   );
   await expect(page.getByText(/Previous/)).toHaveCount(0);
   const lines = [
@@ -1145,7 +1195,7 @@ test("a missing local module can be retried without refreshing or starting SQL",
   const originalPage = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("textbox", { name: "SQL draft" })).toHaveValue(
-    /INNER JOIN users/,
+    initialDraft,
   );
   // Browsers can remember failed module imports for the life of the page.
   expect(new Set(imports).size).toBe(2);
@@ -1165,7 +1215,7 @@ test("direct entry and refresh never invent a result", async ({ page }) => {
   expect(page.workers()).toHaveLength(0);
   await page.getByRole("button", { name: "Back to query" }).click();
   await expect(page.getByRole("textbox", { name: "SQL draft" })).toHaveValue(
-    /INNER JOIN users/,
+    initialDraft,
   );
 });
 
@@ -1241,7 +1291,7 @@ test("an unavailable query panel does not break the visualizer", async ({
   await input.fill("unsaved input");
   await page.getByRole("link", { name: title }).click();
   await retry.click();
-  await expect(page.getByLabel("SQL draft")).toHaveValue(/INNER JOIN users/);
+  await expect(page.getByLabel("SQL draft")).toHaveValue(initialDraft);
   expect(new Set(attempts).size).toBe(3);
   expect(page.workers()).toHaveLength(0);
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(originalPage);

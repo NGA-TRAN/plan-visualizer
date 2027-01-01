@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const locks = new Set([
+  // plan-viz 0.1.36 adds the strict physical plan parser (same MIT license).
+  "0a0abee48ebd71cd5f592923bd9eb6ef31ea342f9cfb848101fff0b756e2bb99",
   // Workbox build tooling: glob 15.0.20 and path-scurry 4.1.8.
   "f5d3a91683384bedd57b5a07e48979abbc4680586e21b85a89be75e24c23c32b",
   // minimatch 11.0.31 and its glob helpers (ESLint and Workbox build tools).

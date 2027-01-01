@@ -23,17 +23,28 @@ export function dataLayoutLabel(rangeLayout: boolean) {
   return rangeLayout ? "4 sorted station ranges" : "2 mixed-station partitions";
 }
 
-export function sampleSettings(preset?: DatasetManifest["presets"][number]) {
-  const rangeLayout = preset?.rangeLayout === true;
-  // Keep the same override when switching layouts so only the input changes.
+export const sortedScanSettings = {
+  repartition_file_scans: false,
+  preserve_file_partitions: 4,
+};
+
+export function sampleSettings(
+  preset?: DatasetManifest["presets"][number],
+  rangeLayout = preset?.rangeLayout === true,
+) {
   let optimizerText = "";
   if (preset?.id === "hourly-peak")
     optimizerText = "subset_repartition_threshold = 0";
   if (preset?.id === "hourly-peak-join")
     optimizerText = "hash_join_single_partition_threshold = 0";
+  if (__CUSTOM_PLANS_ENABLED__ && rangeLayout && optimizerText) {
+    for (const [key, value] of Object.entries(sortedScanSettings))
+      optimizerText += `\n${key} = ${value}`;
+  }
   return {
     rangeLayout,
-    targetPartitions: rangeLayout ? "4" : "2",
+    // Switching layouts compares the same target, not the source counts.
+    targetPartitions: preset?.rangeLayout ? "4" : "2",
     optimizerText,
   };
 }

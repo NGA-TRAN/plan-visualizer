@@ -29,10 +29,26 @@ function batchSizes(rows: number[]) {
   return rows.map((size) => number.format(size)).join(", ");
 }
 
-function TableLayout({ table }: { table: DatasetManifest["tables"][number] }) {
+function TableLayout({
+  table,
+  showSource,
+}: {
+  table: DatasetManifest["tables"][number];
+  showSource: boolean;
+}) {
   const { range, ordering, partitions } = table;
+  const batches = partitions.flatMap(({ batchRows }) => batchRows);
   return (
     <div className="space-y-1 border-t border-gray-200 px-1.5 pt-2 leading-relaxed tabular-nums dark:border-gray-700">
+      {showSource && (
+        <p>
+          <span className="font-medium">Source layout</span> ·{" "}
+          {number.format(batches.length)}{" "}
+          {batches.length === 1 ? "batch" : "batches"}
+          {batches.length > 0 &&
+            ` · up to ${number.format(Math.max(...batches))} rows per batch`}
+        </p>
+      )}
       {range ? (
         <p>
           <span className="text-gray-600 dark:text-gray-300">
@@ -154,7 +170,7 @@ export function QueryCatalog({ manifest, rangeLayout }: Props) {
                 </li>
               ))}
             </ul>
-            <TableLayout table={table} />
+            <TableLayout table={table} showSource={!!manifest.learning} />
             <details>
               <summary className="cursor-pointer px-1.5 py-1 font-medium">
                 Sample data

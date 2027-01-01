@@ -58,7 +58,9 @@ Only `0.1.0-alpha.1` uses the original ten-file layout without `README.md`.
 
 The ESM package must identify `plan-query-engine`, `Apache-2.0`, `./index.js`
 and `./index.d.ts`. The engine manifest must declare numeric `apiVersion: 1`,
-`datafusion: "56.0.0"` and exactly Tiny shop and Bike share v1, in that order.
+`datafusion: "56.0.0"` and Tiny shop and Bike share v1, in that order.
+Only an explicit `simulationInputs: 2` approval adds Medium shop v1 as
+the third manifest entry. Display order comes from `learning.order`.
 Dev staging and private previews accept only `private: true` packages with
 no distribution marker. The [local candidate review](../CONTRIBUTING.md#local-review-of-a-release-format-query-engine-candidate)
 checks the release format and three supplied digests in an isolated build;
@@ -89,7 +91,7 @@ Keep additional approved bundles needed by the previous two deployments in
 `active` to `null` and keep those bundles for open tabs. Disable Simulator
 before disabling Query Engine.
 
-## Simulator Query Plans
+## Curated Query Plans (Plan Lessons in the three-mode build)
 
 `full-plans-release.ts` pins Query Plans separately from Basic Operators.
 The Pages command fetches the archive and its `.sha256` sidecar from
@@ -104,10 +106,60 @@ as text under `full-plans/<revision>/`. Never stage the archive, declarations
 or evidence directory. Browser tests run the pinned engine independently and
 compare both native plans and complete results against that evidence.
 
-This is the first Query Plans revision. Before changing or disabling it,
-retain the notices for any revision still needed by the two previous hosts
-and update the retained-panel check. Never silently reuse a lesson with a
-different engine or settings profile.
+Keep `lessonEngine` at the version that produced the evidence (Alpha 4).
+Changing the active engine does not change that provenance. Reproduce both
+SQL fingerprints, all four physical plans and complete results using the
+active WASM, including the sorted scan recommendations. Retain the notices
+for any revision still needed by the two previous hosts.
+
+## Submitted Query Plans (internal name: Custom Plans)
+
+`approvedCustomPlans()` pins the public player, its matching Alpha 5 engine
+archive and `plan-viz` 0.1.36. Enable or disable the v2 engine and player
+together. Use the [Pages preview](../CONTRIBUTING.md#preview-the-pages-build-with-query-engine-and-plan-simulator)
+to test those pins without a sibling checkout or experimental package.
+
+The three-mode release suite runs `tests/query-samples.dev.ts`.
+It exercises Run, Explain and Explain Analyze for each sample and both Bike
+share layouts. For each submission it checks the exported diagram, then
+compares Simulator's columns and all result pages against Query Engine's
+Run output, ignoring row order but keeping duplicates. Generated series
+and Inline values must instead report `UNSUPPORTED_SOURCE`. When adding a
+sample, update the expected catalog and verify its playback classification.
+`tests/visualizer.spec.ts` checks the built-in diagram exports independently
+of the Query Engine and Simulator release settings.
+
+When updating the release:
+
+1. Review and pin the exact public `plan-viz` npm version and lockfile
+   integrity. Verify `plan-viz/parser`, the renderer, WASM and license come
+   from that one package. Check current and retained dependency credits
+   before adding the new lockfile digest to `verify-host-notices.mjs`.
+2. Obtain the public Query Engine archive, rights decision and raw digests
+   above. Approve the v2 catalog explicitly. If both previous hosts still
+   use Alpha 4, set `previous: [lessonEngine, lessonEngine]`. Recheck
+   successful deployments just before merging.
+3. Confirm the final Simulator packaging. The adapter expects a fixed GitHub
+   release tag with `SHA256SUMS` and five individual assets in inventory
+   order: `custom-plans.js`, `custom-plans.d.ts`, `LICENSE`, `NOTICE`,
+   `REVISION`. If upstream publishes an archive, review and verify that
+   format before activating. Pin the source revision, inventory SHA-256,
+   rights decision, matching engine archive SHA-256 and `plan-viz` version.
+   Compare anonymous downloads with the reviewed bytes. The host imports
+   the player lazily and serves only its two text notices under
+   `custom-plans/<revision>/`. Source data and SQL never go in navigation links.
+4. Check Join → Project against the final packages: eight rows, an `Int64`
+   fourth column equal to twice the amount, and consistent computed values
+   after rewind. Run the full browser matrix, including edited SQL, diagnostics,
+   all three actions for every sample, paused playback, old history entries,
+   both layouts, mobile and themes. Check both local and release builds.
+   Update the README and user guide to match the release status.
+
+To roll back to two modes, restore the previous active engine and disable the
+submitted-plan pin together. Retain the newer engine and Simulator revision
+for affected older tabs while still approved. Rebuild rather than copying a
+previous site. Check an old tab can load its original lazy chunks, execute a
+query, open its simulation, and load the correct license and notices.
 
 ## Deployment sequence
 
@@ -156,6 +208,7 @@ different engine or settings profile.
    revisions from successful deployments: a matching panel digest does not
    identify the host commit. Review licenses for retained chunks as well
    as the current build. Never supply private or unreviewed builds.
+
 4. On the combined site run `GITHUB_PAGES=true node tools/query-release.ts verify`.
    It independently retrieves and rechecks the approved set, compares every
    runtime file and both notices, requires a panel referencing each approved

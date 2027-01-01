@@ -14,6 +14,12 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { verifyCandidate } from "./query-archive.ts";
 import {
+  prepareCustomPlans,
+  readCustomPlans,
+  stageCustomPlans,
+  verifyCustomPlans,
+} from "./custom-plans-release.ts";
+import {
   prepareFullPlans,
   stageFullPlans,
   verifyFullPlans,
@@ -150,6 +156,10 @@ test("release commands reject private overrides before downloading", () => {
     "SIMULATOR_TEST_DIGEST",
     "FULL_PLANS_REVIEW",
     "FULL_PLANS_TEST_DATA",
+    "CUSTOM_PLANS_REVIEW",
+    "CUSTOM_PLANS_TEST_REVISION",
+    "CUSTOM_PLANS_TEST_PROVENANCE",
+    "CUSTOM_TEST_PARSER",
   ]) {
     assert.throws(
       () =>
@@ -273,6 +283,172 @@ test("reject extras, links, duplicates, missing members and incompatible or priv
       ),
     );
   }
+});
+
+test("Medium shop requires the private preview or an explicit v2 catalog approval", async (t) => {
+  const version = "0.1.0-alpha.4.simulation.7";
+  function catalog(isPrivate: boolean, id: string) {
+    return fixture(t, version, (files) => {
+      const manifest = JSON.parse(files["manifest.json"]);
+      if (isPrivate) {
+        files["package.json"] = JSON.stringify({
+          ...JSON.parse(files["package.json"]),
+          private: true,
+        });
+        delete manifest.distribution;
+        delete manifest.version;
+      }
+      manifest.datasets.push({ id, version: "1" });
+      files["manifest.json"] = JSON.stringify(manifest);
+    });
+  }
+  const local = catalog(true, "medium-shop");
+  assert.equal(
+    loadQueryAssets(local.archive, local.pin.sha256).version,
+    version,
+  );
+  const other = catalog(true, "other");
+  assert.throws(() => loadQueryAssets(other.archive, other.pin.sha256));
+  const candidate = catalog(false, "medium-shop");
+  assert.throws(
+    () =>
+      verifyCandidate(candidate.bytes, {
+        version,
+        sha256: candidate.pin.sha256,
+        licenseSha256: candidate.pin.rights.licenseSha256,
+        noticeSha256: candidate.pin.rights.noticeSha256,
+      }),
+    /medium-shop/,
+  );
+  const pin = { ...candidate.pin, simulationInputs: 2 as const };
+  const release = await prepareRelease(
+    { active: pin, previous: [] },
+    async () => new Response(candidate.bytes),
+  );
+  assert.equal(release.active, pin.sha256);
+  await assert.rejects(
+    prepareRelease(
+      { active: { ...local.pin, simulationInputs: 2 }, previous: [] },
+      async () => new Response(local.bytes),
+    ),
+    /Private npm package/,
+  );
+});
+
+test("custom simulation authenticates inventory before reading only the fixed assets", async (t) => {
+  const revision = "a".repeat(40);
+  const files = new Map([
+    [
+      "custom-plans.js",
+      Buffer.from("export const CustomPlanSimulation = () => null"),
+    ],
+    [
+      "custom-plans.d.ts",
+      Buffer.from("export interface CustomPlanSimulationProps {}"),
+    ],
+    ["LICENSE", Buffer.from("Apache License Version 2.0")],
+    ["NOTICE", Buffer.from("Plan Simulator\nApache DataFusion")],
+    ["REVISION", Buffer.from(`${revision}\n`)],
+  ]);
+  const sums = Buffer.from(
+    [...files].map(([name, bytes]) => `${sha(bytes)}  ${name}\n`).join(""),
+  );
+  files.set("SHA256SUMS", sums);
+  const inventory = sha(sums);
+  const pin = {
+    revision,
+    inventory,
+    tag: "test-only",
+    rights: {
+      approvedInventory: inventory,
+      decision: "SYNTHETIC TEST ONLY",
+      browserUseAndCaching: true,
+      publicReleaseAndForks: true,
+    },
+  } as const;
+  const get = t.mock.fn(async (url: string) =>
+    files.get(url.split("/").at(-1)!)!,
+  );
+  await assert.rejects(
+    prepareCustomPlans(
+      {
+        active: {
+          ...pin,
+          engineSha256: "b".repeat(64),
+          planVizVersion: "0.0.0",
+        },
+        retained: [],
+      },
+      null,
+      get,
+    ),
+    /v2 engine/,
+  );
+  await assert.rejects(
+    prepareCustomPlans(
+      { active: null, retained: [{ ...pin, tag: "../mutable" }] },
+      null,
+      get,
+    ),
+  );
+  await assert.rejects(
+    prepareCustomPlans(
+      {
+        active: null,
+        retained: [
+          {
+            ...pin,
+            rights: { ...pin.rights, approvedInventory: "c".repeat(64) },
+          },
+        ],
+      },
+      null,
+      get,
+    ),
+  );
+  assert.equal(get.mock.callCount(), 0);
+  await assert.rejects(
+    readCustomPlans({ ...pin, inventory: "d".repeat(64) }, get),
+    /inventory mismatch/,
+  );
+  assert.equal(get.mock.callCount(), 1);
+  const rollback = await prepareCustomPlans(
+    { active: null, retained: [pin] },
+    null,
+    get,
+  );
+  const site = scratch(t);
+  const sw = join(site, "sw.js");
+  writeFileSync(sw, "/* worker */");
+  mkdirSync(join(site, "assets"));
+  stageCustomPlans(site, rollback);
+  assert.throws(() => verifyCustomPlans(site, rollback, true));
+  const panel = join(site, "assets", "CustomPlansPanel-abcdefgh.js");
+  writeFileSync(panel, revision);
+  verifyCustomPlans(site, rollback, true);
+  assert.throws(() => verifyCustomPlans(site, rollback), /panels/);
+  writeFileSync(sw, "assets/CustomPlansPanel-abcdefgh.js");
+  assert.throws(() => verifyCustomPlans(site, rollback, true));
+  writeFileSync(sw, "/* worker */");
+  writeFileSync(panel, "unapproved");
+  assert.throws(() => verifyCustomPlans(site, rollback, true), /Unapproved/);
+  writeFileSync(panel, revision);
+  writeFileSync(join(site, "custom-plans", revision, "NOTICE.txt"), "wrong");
+  assert.throws(() => verifyCustomPlans(site, rollback, true), /NOTICE/);
+  files.set("custom-plans.js", Buffer.from("changed"));
+  await assert.rejects(readCustomPlans(pin, get), /file mismatch/);
+  const extra = Buffer.concat([
+    sums,
+    Buffer.from(`${sha("x")}  ../other.js\n`),
+  ]);
+  files.set("SHA256SUMS", extra);
+  await assert.rejects(
+    readCustomPlans({ ...pin, inventory: sha(extra) }, get),
+    /file mismatch/,
+  );
+  assert(
+    !get.mock.calls.some((call) => call.arguments[0].includes("other.js")),
+  );
 });
 
 test("the private preview accepts only a private npm package; release rejects it", async (t) => {

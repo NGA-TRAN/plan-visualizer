@@ -82,12 +82,14 @@ GITHUB_PAGES=true node node_modules/vite/bin/vite.js preview --host 127.0.0.1
 ```
 
 The build downloads the Query Engine npm archive, plus the five Basic Operators
-assets and the Query Plans archive and checksum from
+assets, the Plan Lessons archive and checksum, and the six Query Plans files from
 [plan-simulator releases](https://github.com/NGA-TRAN/plan-simulator/releases)
 without credentials. No Simulator npm package or sibling checkout is needed.
 In **Plan Simulator (Alpha)**, try **Next event** on Scan, then choose Hash Join.
 Switch tools and return to check that the lesson stays paused at your position.
-In **Query Plans**, compare layouts and open a plan tree on each side.
+In **Query Plans**, use **Explain** → **Simulate plan** from Query Engine
+to step through a submitted plan without executing the query.
+In **Plan Lessons**, compare layouts and open a plan tree on each side.
 Try **Open in Query Engine** from each layout and **Back to Simulator**.
 See [release checks](tools/QUERY_RELEASE.md) for digest and rollback rules.
 
@@ -149,7 +151,7 @@ under a versioned URL, never from an external service. The browser downloads
 the catalog on opening Query Engine and loads DataFusion on the first query
 action. Visualizer-only visits do not load or precache either.
 
-Both builds use the locked `plan-viz` 0.1.35. The alpha preview tests also
+Both builds use the locked `plan-viz` 0.1.36. The alpha preview tests also
 verify the exported arrows on both four-partition examples using the
 [in-memory scan fix](https://github.com/NGA-TRAN/plan_viz/pull/104).
 
