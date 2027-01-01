@@ -63,14 +63,6 @@ const previous: Pin[] = [
     sumsSha: "59202c40f4ecfe552885217f2eff8246b4d490e853c9b3a5b5aec72b31953b86",
     presets: ["hourly-peak", "hourly-peak-join"],
   },
-  {
-    revision: "a785f33414df5e2a61990d11cb57084c6b87d969",
-    name: "query-plans-alpha.1",
-    archiveSha:
-      "dcfa600c6ba599cacc5df0968562cb5374effcac59dcc5d972ee11e6bd4657d5",
-    sumsSha: "20869007ae9a9a9cfa03fb13c95d0ade8df59305ac23db9e3d46515e4f73fd6a",
-    presets: ["hourly-peak"],
-  },
 ];
 
 function bundleMembers(presets: Preset[]) {

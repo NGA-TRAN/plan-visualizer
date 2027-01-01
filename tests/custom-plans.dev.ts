@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { customPreview, customRevision } from "./query-mode";
 import {
   openSubmission,
   rows as readRows,
@@ -511,43 +512,47 @@ for (const [dataset, count] of [
   ["medium-shop", 6],
   ["bike-share", 5],
 ] as const) {
-  test(`${dataset}: every Run sample opens playback or an explicit unsupported plan`, async ({
-    page,
-  }) => {
-    await page.goto("./?tool=query");
-    await page.getByLabel("Dataset").selectOption(dataset);
-    const samples = page.getByLabel("Sample query");
-    const ids = await samples
-      .locator("option:enabled")
-      .evaluateAll((options) =>
-        options.map((option) => (option as HTMLOptionElement).value),
-      );
-    expect(ids).toHaveLength(count);
-    for (const id of ids) {
-      await samples.selectOption(id);
-      await button(page, "Run").click();
-      await expect(
-        page.getByRole("heading", { name: /^Results\b/ }),
-      ).toBeVisible();
-      const result = page.getByRole("table", { name: "Query results" });
-      const original = await readRows(result);
-      await button(page, "Simulate plan").click();
-      await expect(submissionButton(page, "Run")).toBeVisible();
-      if (["join-project", "generated-series", "values"].includes(id)) {
-        await expect(
-          page.getByRole("heading", { name: "Simulation unavailable" }),
-        ).toBeVisible();
-        await expect(step(page)).toHaveCount(0);
-      } else {
-        await expect(step(page), id).toHaveValue("0");
-        await step(page).press("End");
-        await expect(simulation(page)).toContainText("Complete");
+  for (const action of ["Run", "Explain", "Explain Analyze"]) {
+    test(`${dataset}: every ${action} sample opens playback or an explicit unsupported plan`, async ({
+      page,
+    }) => {
+      await page.goto("./?tool=query");
+      await page.getByLabel("Dataset").selectOption(dataset);
+      const samples = page.getByLabel("Sample query");
+      const ids = await samples
+        .locator("option:enabled")
+        .evaluateAll((options) =>
+          options.map((option) => (option as HTMLOptionElement).value),
+        );
+      expect(ids).toHaveLength(count);
+      for (const id of ids) {
+        await samples.selectOption(id);
+        await button(page, action).click();
+        await expect(button(page, "Simulate plan")).toBeEnabled();
+        const output =
+          action === "Run"
+            ? page.getByRole("table", { name: "Query results" })
+            : page.locator("pre:visible").first();
+        const original = await output.innerText();
+        expect(original.length).toBeGreaterThan(0);
+        await button(page, "Simulate plan").click();
+        await expect(submissionButton(page, action)).toBeVisible();
+        if (["join-project", "generated-series", "values"].includes(id)) {
+          await expect(
+            page.getByRole("heading", { name: "Simulation unavailable" }),
+          ).toBeVisible();
+          await expect(step(page)).toHaveCount(0);
+        } else {
+          await expect(step(page), id).toHaveValue("0");
+          await step(page).press("End");
+          await expect(simulation(page)).toContainText("Complete");
+        }
+        await button(page, "Back to query").click();
+        await expect(samples).toHaveValue(id);
+        expect(await output.innerText()).toBe(original);
       }
-      await button(page, "Back to query").click();
-      await expect(samples).toHaveValue(id);
-      expect(await readRows(result)).toEqual(original);
-    }
-  });
+    });
+  }
 }
 
 test("unsupported cross joins and unavailable scan inputs preserve the original output", async ({
@@ -677,7 +682,16 @@ test("direct mobile entry stays lazy, private and empty after reload", async ({
   await expect(button(page, "Open Query Engine")).toBeVisible();
   await expect(page.getByText(/choose a dataset and write SQL/)).toBeVisible();
   await expect(page.getByText(/Medium shop/)).toHaveCount(0);
-  await expect(page.getByText(/Local preview · f1c8178/)).toBeVisible();
+  await expect(
+    page.getByText(
+      `${customPreview ? "Local preview" : "Build"} · ${customRevision!.slice(0, 7)}`,
+    ),
+  ).toBeVisible();
+  for (const name of ["LICENSE", "NOTICE"]) {
+    const path = `custom-plans/${customRevision}/${name}.txt`;
+    await expect(page.locator(`a[href$="${path}"]`)).toBeVisible();
+    expect((await page.request.get(`./${path}`)).ok()).toBe(true);
+  }
   await expect(
     page.getByText(/Select Run, Explain or Explain Analyze/),
   ).toBeVisible();

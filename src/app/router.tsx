@@ -247,14 +247,15 @@ function LocalWorkspace() {
           )}
           {__CUSTOM_PLANS_ENABLED__ && custom && (
             <span className="flex gap-2 text-xs text-gray-600 sm:ml-auto dark:text-gray-400">
-              Local preview · {__CUSTOM_PLANS_REVISION__.slice(0, 7)}
+              {__CUSTOM_PLANS_PREVIEW__ ? "Local preview" : "Build"} ·{" "}
+              {__CUSTOM_PLANS_REVISION__.slice(0, 7)}
               {["LICENSE", "NOTICE"].map((name) => (
                 <a
                   key={name}
                   className="underline"
                   target="_blank"
                   rel="noopener noreferrer"
-                  href={`${import.meta.env.BASE_URL}custom-plans/${name}.txt`}
+                  href={`${import.meta.env.BASE_URL}custom-plans/${__CUSTOM_PLANS_REVISION__}/${name}.txt`}
                 >
                   {name === "LICENSE" ? "License" : "Notices"}
                 </a>

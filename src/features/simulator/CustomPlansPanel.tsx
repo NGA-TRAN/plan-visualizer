@@ -15,7 +15,10 @@ export default function CustomPlansPanel({
   const theme = useAppStore((state) => state.theme.resolved);
   const navigate = useNavigate();
   return (
-    <section className="min-w-0 text-gray-900 dark:text-gray-100">
+    <section
+      data-simulator-revision={__CUSTOM_PLANS_REVISION__}
+      className="min-w-0 text-gray-900 dark:text-gray-100"
+    >
       <CustomPlanSimulation
         {...customPlan}
         parsePhysicalPlanStrict={parsePhysicalPlanStrict}

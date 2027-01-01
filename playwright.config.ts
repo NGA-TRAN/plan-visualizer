@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import {
   alpha,
+  customPreview,
   customReview,
   fullPlansEnabled,
   simulatorEnabled,
@@ -9,7 +10,7 @@ import {
 } from "./tests/query-mode";
 
 const base = process.env.GITHUB_PAGES === "true" ? "/plan-visualizer/" : "/";
-const port = customReview ? 4178 : 4177;
+const port = customPreview ? 4178 : 4177;
 const baseURL = `http://127.0.0.1:${port}${base}`;
 const query = process.env.LOCAL_QUERY_ENGINE === "true";
 if (simulatorEnabled && !query && !simulatorRevision)
@@ -19,7 +20,7 @@ if (alpha && query)
 
 export default defineConfig({
   testDir: "./tests",
-  ...(customReview && { outputDir: "build/custom-plans-review/test-results" }),
+  ...(customPreview && { outputDir: "build/custom-plans-review/test-results" }),
   ...(query
     ? {
         testMatch: [

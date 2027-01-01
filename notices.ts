@@ -110,7 +110,7 @@ export function notices(): Plugin {
         const packages = packageNotices();
         // The review package has the same MIT text. Replace the credit so
         // the inventory check also rejects a mixed renderer/parser build.
-        if (this.environment.config.define?.__CUSTOM_PLANS_ENABLED__ === true) {
+        if (this.environment.config.define?.__CUSTOM_PLANS_PREVIEW__ === true) {
           const renderer = packages.find(
             (item) => item.title === "plan-viz@0.1.35",
           );

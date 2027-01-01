@@ -69,7 +69,9 @@ test("Visualizer alone never fetches or caches optional tools", async ({
     [...requests, ...cached].filter(
       (path) =>
         engineAsset.test(path) ||
-        /SimulatorPanel-|\/simulator\/|\/datafusion\//.test(path),
+        /SimulatorPanel-|(?:Full|Custom)PlansPanel-|\/(?:simulator|custom-plans|full-plans|datafusion)\//.test(
+          path,
+        ),
     ),
   ).toEqual([]);
   // Encoded plans already use the host's zstd decoder.

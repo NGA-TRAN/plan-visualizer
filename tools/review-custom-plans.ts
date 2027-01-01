@@ -7,10 +7,16 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { build } from "vite";
 import {
-  approvedPlan,
+  lessonEngine,
   browserTestMode,
   stageRelease,
 } from "./query-release.ts";
+import {
+  customPlansPlugin,
+  readCustomPlans,
+  stageCustomPlans,
+  verifyCustomPlans,
+} from "./custom-plans-release.ts";
 import { loadQueryAssets } from "./query-preview.ts";
 import {
   approvedSimulator,
@@ -79,39 +85,25 @@ assert.equal(viz("plan-viz/package.json").version, "0.1.36-parser.0");
 const revision = "f1c81783bcbae3cdc87f67e0662de2ae43d3cef9";
 const inventory =
   "4e2a2d87607cc0405c20b6c456197b38b01751800f33ff35412c9067d6c72d44";
-const sums = checkedBytes(join(bundle, "SHA256SUMS"), inventory).toString(
-  "utf8",
+const active = await readCustomPlans({ revision, inventory }, async (name) =>
+  readFileSync(join(bundle, name)),
 );
-const assets = new Map(
-  sums
-    .trimEnd()
-    .split("\n")
-    .map((line) => {
-      const [sha, name] = line.split("  ");
-      return [name, checkedBytes(join(bundle, name), sha).toString("utf8")];
-    }),
-);
-const code = assets.get("custom-plans.js");
-assert(code);
-assert.equal(assets.get("REVISION")?.trim(), revision);
+const custom = { active, retained: [] };
 // Retain the checked bundle and declarations outside the review site.
 if (action === "build") {
   const snapshot = join("build/custom-plans-review", inventory);
   mkdirSync(snapshot, { recursive: true });
-  for (const [name, source] of assets)
+  for (const [name, source] of active.files)
     writeFileSync(join(snapshot, name), source);
-  writeFileSync(join(snapshot, "SHA256SUMS"), sums);
   for (const [name, source] of declarations)
     writeFileSync(join(snapshot, name), source);
 }
 
 // The curated evidence was generated with the published engine. Verify its
 // provenance separately, then rerun all four plans with the experimental WASM.
-const approved = approvedPlan().active;
-assert(approved);
 const [simulator, plans] = await Promise.all([
   prepareSimulator({ active: approvedSimulator().active, retained: [] }),
-  prepareFullPlans(approved),
+  prepareFullPlans(lessonEngine),
 ]);
 const basic = simulator.active;
 assert(basic);
@@ -124,28 +116,16 @@ if (action === "build") {
     plugins: [
       lessonPlugin(basic),
       fullPlansPlugin(plans, site),
+      customPlansPlugin(active),
       {
-        name: "private-custom-plans",
+        name: "private-plan-viz",
         enforce: "pre",
-        buildStart() {
-          for (const name of ["LICENSE", "NOTICE"]) {
-            const source = assets.get(name);
-            assert(source);
-            this.emitFile({
-              type: "asset",
-              fileName: `custom-plans/${name}.txt`,
-              source,
-            });
-          }
-        },
         resolveId(id) {
-          if (id === "virtual:custom-plans") return `\0${id}`;
           // Resolve all package exports together, preserving Vite's WASM ?url.
           const [name] = id.split("?", 1);
           if (name === "plan-viz" || name.startsWith("plan-viz/"))
             return viz.resolve(name) + id.slice(name.length);
         },
-        load: (id) => (id === "\0virtual:custom-plans" ? code : undefined),
       },
     ],
     define: {
@@ -153,20 +133,15 @@ if (action === "build") {
       __SIMULATOR_NOTICES__: JSON.stringify(basic.base),
       __LOCAL_QUERY_ENGINE__: true,
       __QUERY_ENGINE_BASE__: JSON.stringify(base + path),
-      __CUSTOM_PLANS_ENABLED__: true,
-      __CUSTOM_PLANS_REVISION__: JSON.stringify(revision),
+      __CUSTOM_PLANS_PREVIEW__: true,
     },
   });
   stageRelease(site, release);
   stageSimulator(site, simulator);
   stageFullPlans(site, plans);
+  stageCustomPlans(site, custom);
 } else {
-  for (const name of ["LICENSE", "NOTICE"]) {
-    assert.equal(
-      readFileSync(join(site, "custom-plans", `${name}.txt`), "utf8"),
-      assets.get(name),
-    );
-  }
+  verifyCustomPlans(site, custom);
   verifySimulator(site, simulator);
   verifyFullPlans(site, plans);
   execFileSync("npm", ["run", "test:e2e", "--", ...args], {
@@ -177,7 +152,9 @@ if (action === "build") {
       SIMULATOR_TEST_REVISION: basic.revision,
       SIMULATOR_TEST_DIGEST: basic.digest,
       FULL_PLANS_TEST_DATA: JSON.stringify(plans.testData),
-      CUSTOM_PLANS_REVIEW: approved.sha256,
+      CUSTOM_PLANS_REVIEW: "true",
+      CUSTOM_PLANS_TEST_REVISION: revision,
+      CUSTOM_PLANS_TEST_PROVENANCE: lessonEngine.sha256,
       CUSTOM_TEST_PARSER: viz.resolve("plan-viz/parser"),
     },
   });

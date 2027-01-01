@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import type { Runtime } from "../src/features/query/queryApi";
-import { customReview, digest } from "./query-mode";
+import { customPreview, customReview, digest } from "./query-mode";
 
 const files: Record<string, string> = JSON.parse(
   process.env.FULL_PLANS_TEST_DATA!,
@@ -47,7 +47,7 @@ async function selectLayout(page: Page, name: string) {
 }
 
 for (const lesson of lessons) {
-  test(`${customReview ? "experimental" : "published"} WASM reproduces ${lesson.presetId} SQL fingerprint, both plans and complete results`, async ({
+  test(`${customPreview ? "experimental" : "published"} WASM reproduces ${lesson.presetId} SQL fingerprint, both plans and complete results`, async ({
     page,
   }) => {
     expect(customReview ?? digest).toBe(lesson.provenance.packageSha256);

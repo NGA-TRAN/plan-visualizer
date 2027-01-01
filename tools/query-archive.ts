@@ -8,6 +8,7 @@ export type Approval = {
   version: string;
   url: string;
   sha256: string;
+  simulationInputs?: 2;
   rights: {
     decision: string;
     approvedSha256: string;
@@ -116,6 +117,7 @@ export function unpackUstar(
 type Candidate = {
   version: string;
   sha256: string;
+  simulationInputs?: 2;
   licenseSha256: string;
   noticeSha256: string;
 };
@@ -167,14 +169,14 @@ function readPackage(input: Buffer, expected: string, pin?: Candidate) {
   }
   assert.equal(manifest.apiVersion, 1);
   assert.equal(manifest.datafusion, dataFusionVersion);
+  // Never infer a public catalog expansion from the downloaded manifest.
+  const mediumShop = pin
+    ? pin.simulationInputs === 2
+    : pkg.version === "0.1.0-alpha.4.simulation.7";
   assert.deepEqual(manifest.datasets, [
     { id: "tiny-shop", version: "1" },
     { id: "bike-share", version: "1" },
-    // Only the reviewed private v2 package has the third fixture. Public
-    // candidates still require a separate review before expanding the catalog.
-    ...(!pin && pkg.version === "0.1.0-alpha.4.simulation.7"
-      ? [{ id: "medium-shop", version: "1" }]
-      : []),
+    ...(mediumShop ? [{ id: "medium-shop", version: "1" }] : []),
   ]);
 
   const license = files.get("LICENSE")!;
@@ -236,6 +238,7 @@ export function verifyArchive(pin: Approval, input: Buffer) {
   return verifyCandidate(input, {
     version: pin.version,
     sha256: pin.sha256,
+    simulationInputs: pin.simulationInputs,
     licenseSha256: pin.rights.licenseSha256,
     noticeSha256: pin.rights.noticeSha256,
   }).files;

@@ -4,6 +4,7 @@ declare const __LOCAL_QUERY_ENGINE__: boolean;
 declare const __SIMULATOR_ENABLED__: boolean;
 declare const __FULL_PLANS_ENABLED__: boolean;
 declare const __CUSTOM_PLANS_ENABLED__: boolean;
+declare const __CUSTOM_PLANS_PREVIEW__: boolean;
 declare const __CUSTOM_PLANS_REVISION__: string;
 declare const __FULL_PLANS_REVISION__: string;
 declare const __FULL_PLAN_CATALOG__: readonly import("./features/navigation/fullPlans").Lesson[];
