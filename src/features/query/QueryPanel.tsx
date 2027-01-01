@@ -1,5 +1,12 @@
 import { useRef, useState } from "react";
-import { ArrowLeft, Database, Play, RotateCcw, Square } from "lucide-react";
+import {
+  ArrowLeft,
+  Database,
+  MonitorPlay,
+  Play,
+  RotateCcw,
+  Square,
+} from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { QueryUnavailable } from "@/features/navigation/components/QueryUnavailable";
 import { QUERY_ROUTE } from "@/features/navigation/toolRoutes";
@@ -605,6 +612,8 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                       size="sm"
                       variant="secondary"
                       type="button"
+                      leftIcon={<MonitorPlay aria-hidden size={16} />}
+                      className="bg-primary-50 text-primary-700 inset-ring inset-ring-primary-300 hover:bg-primary-100 focus:ring-primary-500 dark:bg-primary-950 dark:text-primary-200 dark:inset-ring-primary-600 dark:hover:bg-primary-900"
                       title="Simulate the predefined physical plan for this sample and data layout. No query execution is required."
                       onClick={() =>
                         navigate(exampleRoute("simulator", simulation), {

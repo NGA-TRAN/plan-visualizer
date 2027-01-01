@@ -183,6 +183,60 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+// Inspection marks first shipped with the Alpha 3 candidate.
+if (simulatorRevision === "2ad8efbcdd586d43cc981c592f29f1ccd6b6a18a") {
+  test("keyboard inspection returns to the batch and filter cues follow the playhead", async ({
+    page,
+  }) => {
+    await page.goto("./?tool=simulator&view=basic");
+    await picker(page).selectOption("local-limit-exec");
+    const batch = page.locator("[data-flow-input]").first();
+    await expect(batch.locator("[data-inspect-mark]")).toBeVisible();
+    await batch.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(batch).toBeFocused();
+    await picker(page).selectOption("filter-exec");
+    const buffer = page.getByRole("button", {
+      name: "Inspect P0 output buffer",
+    });
+    await expect(buffer).toHaveCount(0);
+    await time(page).fill("5");
+    await buffer.locator("[data-inspect-mark]").click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "Filter output buffer",
+    );
+    await page.keyboard.press("Escape");
+    await time(page).fill("7");
+    await expect(buffer).toContainText("Ready to return");
+    await time(page).press("Home");
+    await expect(buffer).toHaveCount(0);
+  });
+
+  test.describe("touch inspection", () => {
+    test.use({
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+      colorScheme: "dark",
+    });
+    test("in-memory scan exposes the filter buffer without hover", async ({
+      page,
+    }) => {
+      await page.goto("./?tool=simulator&view=basic");
+      await page.getByRole("button", { name: "In-memory scans" }).tap();
+      await page.getByLabel("Filter after scan").check();
+      await expect(page.locator(".inspect-hint")).toBeVisible();
+      await time(page).fill("4.7");
+      const buffer = page.getByRole("button", {
+        name: "Inspect P0 filter buffer",
+      });
+      await expect(buffer.locator("[data-inspect-mark]")).toBeVisible();
+      await buffer.tap();
+      await expect(page.getByRole("dialog")).toContainText("921 rows");
+    });
+  });
+}
+
 test("Filter keeps the predicate, inspector and paused position across tool changes", async ({
   page,
 }) => {

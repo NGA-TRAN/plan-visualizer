@@ -6,6 +6,7 @@ import {
   exampleRoute,
   resolveExample,
   resolveReference,
+  type Layout,
   type QuerySampleReference,
 } from "@/features/navigation/fullPlans";
 import { useAppStore } from "@/store";
@@ -21,6 +22,7 @@ export default function FullPlansPanel({ active }: { active: boolean }) {
     const first = __FULL_PLAN_CATALOG__[0];
     return resolveExample(first, first.defaultLayout)!;
   });
+  const [layouts, setLayouts] = useState<Record<string, Layout>>({});
   const [requestId, setRequestId] = useState<string>();
 
   const params = new URLSearchParams(location.search);
@@ -33,6 +35,10 @@ export default function FullPlansPanel({ active }: { active: boolean }) {
     (target.lesson.id !== selected.lesson.id ||
       target.layout.id !== selected.layout.id)
   ) {
+    if (target.lesson.id !== selected.lesson.id) {
+      setLayouts({ ...layouts, [selected.lesson.id]: selected.layout.id });
+      setInvalidReference(false);
+    }
     setSelected(target);
   }
   // A history traversal is not a fresh simulation request.
@@ -48,6 +54,24 @@ export default function FullPlansPanel({ active }: { active: boolean }) {
   }
 
   const { lesson, layout } = selected;
+  function selectPlan(id: string, layoutId?: Layout) {
+    if (!active) return;
+    const next = __FULL_PLAN_CATALOG__.find((item) => item.id === id);
+    if (!next) return;
+    const example = resolveExample(
+      next,
+      layoutId ?? layouts[id] ?? next.defaultLayout,
+    );
+    if (example && (next.id !== lesson.id || example.layout.id !== layout.id)) {
+      // Picker changes are not fresh simulation requests. Keep Back to query
+      // one history entry away, even after switching both lesson and layout.
+      navigate(exampleRoute("simulator", example), {
+        replace: true,
+        state: location.state,
+      });
+    }
+  }
+
   function openQuery(reference: QuerySampleReference) {
     if (!active) return;
     // In Compare the requested side need not be the primary layout.
@@ -62,7 +86,7 @@ export default function FullPlansPanel({ active }: { active: boolean }) {
   return (
     <section
       data-lesson-revision={__FULL_PLANS_REVISION__}
-      className="min-w-0 space-y-3 text-sm text-gray-900 dark:text-gray-100"
+      className="@container min-w-0 space-y-3 text-sm text-gray-900 dark:text-gray-100"
     >
       {!target && (
         <div role="alert">
@@ -80,6 +104,22 @@ export default function FullPlansPanel({ active }: { active: boolean }) {
       {invalidReference && (
         <p role="alert">This example is not compatible with Query Engine.</p>
       )}
+      {target && __FULL_PLAN_CATALOG__.length > 1 && (
+        <label className="flex min-w-0 flex-col gap-1 font-medium @lg:flex-row @lg:items-center @lg:gap-3">
+          <span className="shrink-0">Lesson</span>
+          <select
+            className="input min-w-0 max-w-full py-1.5 font-normal @lg:w-auto"
+            value={lesson.id}
+            onChange={(event) => selectPlan(event.target.value)}
+          >
+            {__FULL_PLAN_CATALOG__.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div hidden={!target}>
         <FullPlanLesson
           id={lesson.id}
@@ -87,17 +127,7 @@ export default function FullPlansPanel({ active }: { active: boolean }) {
           theme={theme}
           active={active && !!target}
           navigationRequestId={requestId}
-          onLayoutChange={(id) => {
-            const next = resolveExample(lesson, id);
-            if (active && next && id !== layout.id) {
-              // Keep the originating query one history entry away. Replacing
-              // the layout does not issue a new simulation request.
-              navigate(exampleRoute("simulator", next), {
-                replace: true,
-                state: location.state,
-              });
-            }
-          }}
+          onLayoutChange={(id) => selectPlan(lesson.id, id)}
           onOpenInQueryEngine={openQuery}
         />
       </div>
