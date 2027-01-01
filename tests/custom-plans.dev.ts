@@ -537,7 +537,7 @@ for (const [dataset, count] of [
         expect(original.length).toBeGreaterThan(0);
         await button(page, "Simulate plan").click();
         await expect(submissionButton(page, action)).toBeVisible();
-        if (["join-project", "generated-series", "values"].includes(id)) {
+        if (["generated-series", "values"].includes(id)) {
           await expect(
             page.getByRole("heading", { name: "Simulation unavailable" }),
           ).toBeVisible();
@@ -554,6 +554,58 @@ for (const [dataset, count] of [
     });
   }
 }
+
+test("Join → Project: all three actions reproduce Int64 arithmetic and rewind the computed column", async ({
+  page,
+}) => {
+  await page.goto("./?tool=query");
+  await page.getByLabel("Sample query").selectOption("join-project");
+  await expect(draft(page)).toHaveValue(/o\.amount \* 2 AS doubled/);
+  await button(page, "Run").click();
+  const result = page.getByRole("table", { name: "Query results" });
+  await expect(result.locator("tbody tr")).toHaveCount(8);
+  await expect(result.locator("th").nth(3)).toContainText(/doubled.*Int64/);
+  const expected = await readRows(result);
+  for (const [, , amount, doubled] of expected)
+    expect(BigInt(doubled!)).toBe(BigInt(amount!) * 2n);
+
+  for (const action of ["Run", "Explain", "Explain Analyze"]) {
+    if (action !== "Run") await button(page, action).click();
+    await button(page, "Simulate plan").click();
+    await expect(submissionButton(page, action)).toBeVisible();
+    await expect(step(page)).toHaveValue("0");
+    await step(page).press("End");
+    await button(page, "Inspect results").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator("th").nth(3)).toContainText(/doubled.*Int64/);
+    expect(await readRows(dialog)).toEqual(expected);
+    await page.keyboard.press("Escape");
+
+    await page
+      .getByRole("navigation", { name: "Physical operator tree" })
+      .locator("[data-tree-node]")
+      .filter({ hasText: "ProjectionExec" })
+      .first()
+      .dblclick();
+    const inspector = page.getByLabel("Operator details");
+    await expect(
+      inspector.locator('[data-inline-expression="doubled@3"]').first(),
+    ).toContainText("Computed");
+    const values = inspector.locator(
+      '[data-inline-output="doubled@3"] [data-vector-value]',
+    );
+    await expect(values.first()).toBeVisible();
+    const before = await values.allTextContents();
+    for (const value of before)
+      expect(expected.map((row) => row[3])).toContain(value);
+    await step(page).press("Home");
+    await expect(values).toHaveCount(0);
+    await step(page).press("End");
+    await expect(values).toHaveText(before);
+    await button(page, "Back to plan").click();
+    await button(page, "Back to query").click();
+  }
+});
 
 test("unsupported cross joins and unavailable scan inputs preserve the original output", async ({
   page,

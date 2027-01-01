@@ -82,9 +82,9 @@ assert.equal(
 );
 assert.equal(viz("plan-viz/package.json").version, "0.1.36-parser.0");
 
-const revision = "f1c81783bcbae3cdc87f67e0662de2ae43d3cef9";
+const revision = "d750e5e18af3276876f758b7f824f7fe5bc28663";
 const inventory =
-  "4e2a2d87607cc0405c20b6c456197b38b01751800f33ff35412c9067d6c72d44";
+  "f2bbd48f46ad8e1cbe744b9a6aa82e0b9dc550b28f26440503cceb0f55728843";
 const active = await readCustomPlans({ revision, inventory }, async (name) =>
   readFileSync(join(bundle, name)),
 );
