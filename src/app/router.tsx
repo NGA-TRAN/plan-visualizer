@@ -12,7 +12,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { ArrowLeft, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowLeft, Box, Maximize2, Minimize2, Network } from "lucide-react";
 import {
   createBrowserRouter,
   Outlet,
@@ -142,27 +142,36 @@ function LocalWorkspace() {
         </div>
       )}
       {__FULL_PLANS_ENABLED__ && simulator && (
-        <div
-          role="group"
-          aria-label="Simulator mode"
-          className="mb-3 flex flex-wrap items-center gap-1"
-        >
-          {(["basic", "plans"] as const).map((mode) => {
-            const selected = mode === "plans" ? plans : basic;
-            return (
-              <Button
-                key={mode}
-                size="sm"
-                variant={selected ? "primary" : "secondary"}
-                aria-pressed={selected}
-                onClick={() => {
-                  if (!selected) navigate(`/?tool=simulator&view=${mode}`);
-                }}
-              >
-                {mode === "plans" ? "Query Plans" : "Basic Operators"}
-              </Button>
-            );
-          })}
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div
+            role="group"
+            aria-label="Simulator mode"
+            className="flex w-full gap-2 border-b border-gray-200 sm:w-auto sm:gap-5 dark:border-gray-700"
+          >
+            {(["basic", "plans"] as const).map((mode) => {
+              const selected = mode === "plans" ? plans : basic;
+              const Icon = mode === "plans" ? Network : Box;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={selected}
+                  className={cn(
+                    "-mb-px flex min-h-11 flex-auto items-center justify-center gap-1.5 rounded-t-md border-b-3 px-1 text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 sm:gap-2 sm:px-2 sm:text-xl",
+                    selected
+                      ? "border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300"
+                      : "cursor-pointer border-transparent text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
+                  )}
+                  onClick={() => {
+                    if (!selected) navigate(`/?tool=simulator&view=${mode}`);
+                  }}
+                >
+                  <Icon aria-hidden className="size-5 shrink-0 sm:size-6" />
+                  {mode === "plans" ? "Query Plans" : "Basic Operators"}
+                </button>
+              );
+            })}
+          </div>
           {plans && typeof location.state?.navigationRequestId === "string" && (
             <Button
               size="sm"

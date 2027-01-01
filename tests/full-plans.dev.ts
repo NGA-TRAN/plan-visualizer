@@ -157,6 +157,36 @@ for (const lesson of lessons) {
   });
 }
 
+test("Simulator mode headings stay together and reflect keyboard and history navigation", async ({
+  page,
+}) => {
+  await page.goto(plans);
+  const modes = page.getByRole("group", { name: "Simulator mode" });
+  const basic = modes.getByRole("button", { name: "Basic Operators" });
+  const query = modes.getByRole("button", { name: "Query Plans" });
+  await expect(query).toHaveAttribute("aria-pressed", "true");
+  await expect(basic).toHaveAttribute("aria-pressed", "false");
+  await expect(query).toHaveCSS("font-size", "20px");
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await modes.getByRole("button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { top, right, height } = button.getBoundingClientRect();
+        return { top, right, height };
+      }),
+    );
+    expect(bounds[0].top).toBe(bounds[1].top);
+    expect(bounds[1].right).toBeLessThanOrEqual(width);
+    for (const { height } of bounds) expect(height).toBeGreaterThanOrEqual(44);
+  }
+  await basic.press("Enter");
+  await expect(basic).toHaveAttribute("aria-pressed", "true");
+  await expect(query).toHaveAttribute("aria-pressed", "false");
+  await page.goBack();
+  await expect(query).toHaveAttribute("aria-pressed", "true");
+  await expect(basic).toHaveAttribute("aria-pressed", "false");
+});
+
 test("Query Plans only loads its own panel; routing never starts an engine", async ({
   page,
   context,
