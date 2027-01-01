@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { customPreview } from "./query-mode";
 import { createRequire } from "node:module";
 const { dependencies } = createRequire(import.meta.url)("../package.json");
 
@@ -27,9 +26,7 @@ test("host notices open separately, including offline, without losing the plan",
   );
   const content = await notices.locator("main").innerText();
   expect(content.match(/plan-viz@[\w.-]+/g)).toEqual([
-    customPreview
-      ? "plan-viz@0.1.36-parser.0"
-      : `plan-viz@${dependencies["plan-viz"]}`,
+    `plan-viz@${dependencies["plan-viz"]}`,
   ]);
   for (const credit of [
     "Copyright (c) 2025 Plan Visualizer",

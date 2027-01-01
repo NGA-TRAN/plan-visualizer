@@ -114,21 +114,12 @@ for any revision still needed by the two previous hosts.
 
 ## Submitted Query Plans (internal name: Custom Plans)
 
-The production switch is off. `approvedCustomPlans()` returns no active pin.
-Neither a GitHub release nor an npm version is inferred from a local review.
-For the isolated review, supply the three exact inputs pinned in
-`review-custom-plans.ts`:
+`approvedCustomPlans()` pins the public player, its matching Alpha 5 engine
+archive and `plan-viz` 0.1.36. Enable or disable the v2 engine and player
+together. Use the [Pages preview](../CONTRIBUTING.md#preview-the-pages-build-with-query-engine-and-plan-simulator)
+to test those pins without a sibling checkout or experimental package.
 
-```sh
-node tools/review-custom-plans.ts build "$query_tgz" "$viz_tgz" "$bundle"
-node tools/review-custom-plans.ts test "$query_tgz" "$viz_tgz" "$bundle"
-GITHUB_PAGES=true npx vite preview --outDir build/custom-plans-review/v2 --host 127.0.0.1 --port 5211 --strictPort
-```
-
-This serves private artifacts on loopback only. Never upload the review
-directory, copy it into `dist/` or use it as a historical host.
-
-The three-mode review and release suites run `tests/query-samples.dev.ts`.
+The three-mode release suite runs `tests/query-samples.dev.ts`.
 It exercises Run, Explain and Explain Analyze for each sample and both Bike
 share layouts. For each submission it checks the exported diagram, then
 compares Simulator's columns and all result pages against Query Engine's
@@ -138,13 +129,11 @@ sample, update the expected catalog and verify its playback classification.
 `tests/visualizer.spec.ts` checks the built-in diagram exports independently
 of the Query Engine and Simulator release settings.
 
-Before enabling the three modes together:
+When updating the release:
 
 1. Review and pin the exact public `plan-viz` npm version and lockfile
    integrity. Verify `plan-viz/parser`, the renderer, WASM and license come
-   from that one package. Remove the temporary parser declaration in
-   `src/vite-env.d.ts` and the private package credit substitution when
-   retiring the review builder. Check current and retained dependency credits
+   from that one package. Check current and retained dependency credits
    before adding the new lockfile digest to `verify-host-notices.mjs`.
 2. Obtain the public Query Engine archive, rights decision and raw digests
    above. Approve the v2 catalog explicitly. If both previous hosts still

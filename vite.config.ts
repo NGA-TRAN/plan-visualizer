@@ -107,7 +107,7 @@ export default defineConfig((env) => {
       fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/build/simulator-review/**', '**/build/full-plans-review/**', '**/build/custom-plans-review/**',
         ...(!simulator ? ['**/build/simulator/**'] : [])] },
     },
-    define: { ...query.define, __SIMULATOR_ENABLED__: simulator, __FULL_PLANS_ENABLED__: false, __CUSTOM_PLANS_ENABLED__: false, __CUSTOM_PLANS_PREVIEW__: false, __CUSTOM_PLANS_REVISION__: '""', __FULL_PLANS_REVISION__: '""', __FULL_PLAN_CATALOG__: '[]' },
+    define: { ...query.define, __SIMULATOR_ENABLED__: simulator, __FULL_PLANS_ENABLED__: false, __CUSTOM_PLANS_ENABLED__: false, __CUSTOM_PLANS_REVISION__: '""', __FULL_PLANS_REVISION__: '""', __FULL_PLAN_CATALOG__: '[]' },
     plugins: [
       react(),
       notices(),

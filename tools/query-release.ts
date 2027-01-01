@@ -70,9 +70,28 @@ export const lessonEngine: Approval = {
 
 export function approvedPlan(): ReleasePlan {
   return {
-    active: lessonEngine,
-    // fd18b08 and bd2c990 both use the active alpha.4.
-    previous: [null, null],
+    active: {
+      version: "0.1.0-alpha.5",
+      url: "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.5.tgz",
+      sha256:
+        "3398d9be2cb1de706f37e458ee754a8721fadaf2781b248cb7ccc6848dc526ef",
+      simulationInputs: 2,
+      rights: {
+        decision:
+          "Apache-2.0, Tiny shop, Medium shop and Bike share v1; https://github.com/NGA-TRAN/plan-query-engine/releases/tag/v0.1.0-alpha.5",
+        approvedSha256:
+          "3398d9be2cb1de706f37e458ee754a8721fadaf2781b248cb7ccc6848dc526ef",
+        browserUseAndCaching: true,
+        publicReleaseAndForks: true,
+        datasetsAndPresets: true,
+        licenseSha256:
+          "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        noticeSha256:
+          "29fd6f1d3bdb6cfd48cd9b35eda69c9ec963bf45ba62c77392658a859541933d",
+      },
+    },
+    // fd18b08 and bd2c990 both use alpha.4.
+    previous: [lessonEngine, lessonEngine],
   };
 }
 

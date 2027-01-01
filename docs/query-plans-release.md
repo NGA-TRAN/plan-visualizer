@@ -1,6 +1,4 @@
-# Bring Your Own DataFusion Physical Plan — release notes draft
-
-**Local review only.** This describes the three-mode build, not the current public site.
+# Bring Your Own DataFusion Physical Plan — release notes
 
 Write or edit SQL in Query Engine, then choose **Run**, **Explain** or
 **Explain Analyze**. **Visualize plan** draws the returned plan. **Simulate
@@ -11,7 +9,7 @@ You don't have to execute SQL to simulate an **Explain** plan.
 Try **Tiny shop → Join → Project**. Inspect the join, then open the projection
 to see how `amount` becomes `doubled`. Use **Medium shop** to explore uneven
 work across partitions, or **Bike share** to compare two layouts of the same
-data. [Walk through an example with screenshots](query-engine-alpha.md#simulate-your-own-query-plan-local-review).
+data. [Walk through an example with screenshots](query-engine-alpha.md#simulate-your-own-query-plan).
 
 ## Finding the right simulator
 

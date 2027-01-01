@@ -28,21 +28,18 @@ const candidateReview = process.env.QUERY_CANDIDATE_REVIEW === "true";
 if (candidateReview) assert(release && alpha && !simulatorEnabled);
 export const fullPlansEnabled = !!process.env.FULL_PLANS_TEST_DATA;
 if (fullPlansEnabled) assert(simulatorRevision && !simulatorReview);
-export const customPreview = process.env.CUSTOM_PLANS_REVIEW === "true";
 export const customRevision = process.env.CUSTOM_PLANS_TEST_REVISION;
 export const customReview = process.env.CUSTOM_PLANS_TEST_PROVENANCE;
-if (customPreview || customRevision) assert(customReview);
+if (customRevision) assert(customReview);
 if (customReview) {
   assert(fullPlansEnabled && release && !process.env.FULL_PLANS_REVIEW);
   assert.match(customRevision ?? "", /^[a-f0-9]{40}$/);
   assert.match(customReview, /^[a-f0-9]{64}$/);
 }
-export const testSite = customPreview
-  ? "build/custom-plans-review/v2"
-  : process.env.FULL_PLANS_REVIEW
-    ? "build/full-plans-review/site"
-    : candidateReview
-      ? "build/query-review/site"
-      : simulatorReview
-        ? "build/simulator-review/site"
-        : "dist";
+export const testSite = process.env.FULL_PLANS_REVIEW
+  ? "build/full-plans-review/site"
+  : candidateReview
+    ? "build/query-review/site"
+    : simulatorReview
+      ? "build/simulator-review/site"
+      : "dist";

@@ -108,15 +108,6 @@ export function notices(): Plugin {
         if (input?.type !== "asset")
           this.error("Missing Vite license inventory");
         const packages = packageNotices();
-        // The review package has the same MIT text. Replace the credit so
-        // the inventory check also rejects a mixed renderer/parser build.
-        if (this.environment.config.define?.__CUSTOM_PLANS_PREVIEW__ === true) {
-          const renderer = packages.find(
-            (item) => item.title === "plan-viz@0.1.35",
-          );
-          if (!renderer) this.error("Missing plan-viz license");
-          renderer.title = "plan-viz@0.1.36-parser.0";
-        }
         for (const { name, version, text } of JSON.parse(
           String(input.source),
         )) {

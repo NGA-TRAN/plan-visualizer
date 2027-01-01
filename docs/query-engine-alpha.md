@@ -38,10 +38,10 @@ ORDER BY total DESC;
 ```
 
 Change `20` to `40` and compare the groups. Then try **Bike share**.
-Query Engine `0.1.0-alpha.4` generates 81,920 rides. The dataset is still
+Query Engine `0.1.0-alpha.5` generates 81,920 rides. The dataset is still
 `bike-share` v1, so use the engine version to reproduce a previous example.
 Below **Dataset**, use **Data layout** to compare two ways of organizing the
-same rows without changing your SQL, target partitions or optimizer settings:
+same rows with the same SQL:
 
 - **2 mixed-station partitions**: `rides` has two groups of 40,960 rows
   each. Both contain rides from many stations. No partition key or sort order
@@ -61,7 +61,8 @@ not a third shuffle.
 
 Both **Peak hour counts** samples start with four sorted station ranges and
 four target partitions. The second, **aggregate → join → aggregate**, opens
-**DataFusion optimizer** and sets `hash_join_single_partition_threshold = 0`.
+**DataFusion optimizer** with `hash_join_single_partition_threshold = 0`
+instead of the first sample's aggregate override.
 Try **Explain**, then **DataFusion defaults** and **Explain** again.
 With DataFusion 56, the join
 changes from `Partitioned` to `CollectLeft`. The other three samples use
@@ -77,7 +78,7 @@ subset_repartition_threshold = 5
 ```
 
 **Supported settings** lists all 35 settings with their defaults, types
-and integer limits. Search by name or description in either dataset.
+and integer limits. Search by name or description in any dataset.
 In Tiny shop, try **Join → Aggregate → Sort** at four target
 partitions. Compare **Explain** with defaults and `prefer_hash_join = false`:
 the hash join becomes a sort-merge join, but **Run** returns the same rows.
@@ -86,8 +87,9 @@ Only explicit overrides are sent. Use `true` or `false` for booleans.
 Blank lines are ignored. A duplicate, unknown setting or invalid value blocks
 execution until you fix the indicated line. Clearing the editor or choosing
 **DataFusion defaults** removes only optimizer overrides.
-In Bike share, **Restore sample settings** also restores the sample's data
-layout and target partitions without changing batch size or preview rows.
+In Bike share, **Restore recommended settings** restores target partitions
+and optimizer settings for the selected layout without changing the layout,
+batch size or preview rows.
 Switching datasets keeps each draft and its settings separate until refresh.
 
 In **Catalog**, compare `rides.station_id` and `stations.id` under
@@ -103,25 +105,22 @@ output is marked **Previous**.
 **Engine license** and **Engine notices** cover the SQL engine. The sidebar’s
 **Third-party notices** cover Plan Visualizer itself.
 
-### Simulate the sample plan
+### Open a plan lesson
 
-With **Peak hour counts · two aggregates**, select **Simulate sample plan**
+With either **Peak hour counts** sample, select **Open plan lesson**
 to open the predefined physical plan for the selected layout. The button
 appears only when the SQL and plan settings match the lesson. Preview rows
 can differ. Simulation models how operators process data; it does not execute
 SQL, replay measured events or simulate arbitrary edited queries.
 
-In **Query Plans**, compare layouts or open **Plan tree** to inspect an
+In **Plan Lessons**, compare layouts or open **Plan tree** to inspect an
 operator. **Back to query** returns to the draft and results you started with.
 **Open in Query Engine** instead opens a separate editable example for the
 chosen layout. Select **Run** or **Explain** when ready. Use **My query** to
 return to your own draft, or **Back to Simulator** to resume the paused lesson.
 These workspaces last until you refresh or close the tab.
 
-## Simulate your own query plan (local review)
-
-This section describes the upcoming three-mode Simulator. On the public site,
-**Query Plans** still refers to the curated lessons described above.
+## Simulate your own query plan
 
 1. Open **Query Engine**, choose **Tiny shop → Scan → Filter → Project** and
    select **Run**. Five of the eight orders have an amount of at least 30.

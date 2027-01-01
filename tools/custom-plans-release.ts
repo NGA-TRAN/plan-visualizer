@@ -32,7 +32,26 @@ type Pins = {
 // Only reviewed, publicly downloadable releases belong here. The local
 // candidate is deliberately not a fallback for a missing public release.
 export function approvedCustomPlans(): Pins {
-  return { active: null, retained: [] };
+  return {
+    active: {
+      tag: "custom-plans-dab7f9ff075f9b3f090cf6a007a42b2092e917dd",
+      revision: "dab7f9ff075f9b3f090cf6a007a42b2092e917dd",
+      inventory:
+        "b82913579712aae960da600a775fc8902c20479fabed997eeba43e2eb103c8c0",
+      engineSha256:
+        "3398d9be2cb1de706f37e458ee754a8721fadaf2781b248cb7ccc6848dc526ef",
+      planVizVersion: "0.1.36",
+      rights: {
+        decision:
+          "Apache-2.0; https://github.com/NGA-TRAN/plan-simulator/releases/tag/custom-plans-dab7f9ff075f9b3f090cf6a007a42b2092e917dd",
+        approvedInventory:
+          "b82913579712aae960da600a775fc8902c20479fabed997eeba43e2eb103c8c0",
+        browserUseAndCaching: true,
+        publicReleaseAndForks: true,
+      },
+    },
+    retained: [],
+  };
 }
 
 const members = [

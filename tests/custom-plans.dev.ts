@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { customPreview, customRevision } from "./query-mode";
+import { customRevision } from "./query-mode";
 import {
   openSubmission,
   rows as readRows,
@@ -711,9 +711,7 @@ test("direct mobile entry stays lazy, private and empty after reload", async ({
   await expect(page.getByText(/choose a dataset and write SQL/)).toBeVisible();
   await expect(page.getByText(/Medium shop/)).toHaveCount(0);
   await expect(
-    page.getByText(
-      `${customPreview ? "Local preview" : "Build"} · ${customRevision!.slice(0, 7)}`,
-    ),
+    page.getByText(`Build · ${customRevision!.slice(0, 7)}`),
   ).toBeVisible();
   for (const name of ["LICENSE", "NOTICE"]) {
     const path = `custom-plans/${customRevision}/${name}.txt`;

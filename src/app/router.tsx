@@ -261,8 +261,7 @@ function LocalWorkspace() {
           )}
           {__CUSTOM_PLANS_ENABLED__ && custom && (
             <span className="flex flex-wrap items-center gap-2 text-xs text-gray-600 sm:ml-auto dark:text-gray-400">
-              {__CUSTOM_PLANS_PREVIEW__ ? "Local preview" : "Build"} ·{" "}
-              {__CUSTOM_PLANS_REVISION__.slice(0, 7)}
+              Build · {__CUSTOM_PLANS_REVISION__.slice(0, 7)}
               {["LICENSE", "NOTICE"].map((name) => (
                 <a
                   key={name}
