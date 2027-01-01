@@ -940,7 +940,7 @@ test("results and diagrams retain submitted layout and optimizer settings until 
   const override = "hash_join_single_partition_threshold = 0";
   await expect(
     page.getByRole("button", { name: "Run", exact: true }),
-  ).toBeInViewport();
+  ).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(output).toContainText(ranges);
   await expect(output).toContainText(override);

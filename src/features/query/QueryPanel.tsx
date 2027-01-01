@@ -455,9 +455,9 @@ function Workspace({
         <Card
           role="region"
           aria-label="Query editor"
-          className="@container max-h-[calc(100dvh-11rem+var(--workspace-gain,0px))] min-h-56 overflow-auto"
+          className="@container max-h-[calc(100dvh-9rem+var(--workspace-gain,0px))] min-h-56 overflow-auto"
         >
-          <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-3 text-sm dark:border-gray-700">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 p-3 text-sm dark:border-gray-700">
             <Button
               variant="secondary"
               size="sm"
@@ -487,7 +487,7 @@ function Workspace({
                 ))}
               </select>
             </label>
-            <label className="flex min-w-0 max-w-full flex-auto items-center gap-2 @max-md:w-full @max-md:flex-col @max-md:items-start @max-md:gap-1 @xl:ml-auto @xl:flex-none">
+            <label className="flex min-w-0 max-w-full flex-auto items-center gap-2 @max-md:w-full @max-md:flex-col @max-md:items-start @max-md:gap-1 @xl:ml-auto @xl:flex-none @4xl:flex-1 @4xl:justify-end">
               <span className="shrink-0">Sample query</span>
               <select
                 disabled={!!example}
