@@ -280,7 +280,7 @@ test("an expired query panel offers the latest build without losing the current 
     await page.locator("#plan-input").fill(plan);
     const start = await page.evaluate(() => performance.timeOrigin);
     site.publish("assets/next/");
-    await page.getByRole("link", { name: /Query Engine/ }).click();
+    await page.getByRole("link", { name: "Open Query Engine" }).click();
     const open = page.getByRole("link", { name: "Open latest in new tab" });
     await expect(open).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);

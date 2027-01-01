@@ -24,6 +24,7 @@ import {
 import { OptimizerOptions } from "./OptimizerOptions";
 import { QueryCatalog } from "./QueryCatalog";
 import { QueryOutput, QueryPlan, planFor } from "./QueryOutput";
+import type { OpenCustomPlan } from "@/features/simulator/customPlans";
 import {
   useQueryRunner,
   useQuerySession,
@@ -37,7 +38,11 @@ const missingPlan = (
   </p>
 );
 
-export default function QueryPanel() {
+export default function QueryPanel({
+  onSimulate,
+}: {
+  onSimulate?: OpenCustomPlan;
+}) {
   const location = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
@@ -98,6 +103,7 @@ export default function QueryPanel() {
       {session ? (
         <Workspace
           session={session}
+          onSimulate={onSimulate}
           planView={planView}
           selectedId={location.state?.runId}
         />
@@ -122,6 +128,7 @@ const fields = [
 
 type WorkspaceProps = {
   session: Session;
+  onSimulate?: OpenCustomPlan;
   planView: boolean;
   selectedId?: string;
 };
@@ -134,14 +141,17 @@ function datasetKey({ dataset }: DatasetManifest) {
 
 function initialEditor(manifest: DatasetManifest, session: Session) {
   const tinyShop = manifest === session.initialDataset;
+  const mediumShop =
+    __CUSTOM_PLANS_ENABLED__ && manifest.dataset.id === "medium-shop";
   const first = manifest.presets[0];
   const settings = sampleSettings(manifest.rangeTables ? first : undefined);
   return {
-    draft: tinyShop ? session.initialSql : (first?.sql ?? ""),
+    draft: first?.sql ?? "",
     options: {
       ...settings,
+      targetPartitions: mediumShop ? "4" : settings.targetPartitions,
       optimizerOpen: !!settings.optimizerText,
-      batchSize: tinyShop ? "3" : "1024",
+      batchSize: tinyShop ? "3" : mediumShop ? "16" : "1024",
       previewRows: "50",
     },
   };
@@ -201,17 +211,28 @@ function DataLayout({
           size="sm"
           className="px-1.5 text-xs text-primary-700 dark:text-primary-300"
           leftIcon={<RotateCcw aria-hidden size={14} />}
-          title="Restore data layout, target partitions and optimizer options"
+          title={
+            __CUSTOM_PLANS_ENABLED__
+              ? "Restore target partitions and optimizer options for this layout"
+              : "Restore data layout, target partitions and optimizer options"
+          }
           onClick={onRestore}
         >
-          Restore sample settings
+          {__CUSTOM_PLANS_ENABLED__
+            ? "Restore recommended settings"
+            : "Restore sample settings"}
         </Button>
       )}
     </div>
   );
 }
 
-function Workspace({ session, planView, selectedId }: WorkspaceProps) {
+function Workspace({
+  session,
+  planView,
+  selectedId,
+  onSimulate,
+}: WorkspaceProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
@@ -233,15 +254,17 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
   const [catalogOpen, setCatalogOpen] = useState(
     () => window.matchMedia("(min-width: 768px)").matches,
   );
-  const [editors, setEditors] = useState(
-    () => new Map<string, ReturnType<typeof initialEditor>>(),
-  );
+  type Editor = ReturnType<typeof initialEditor> & {
+    defaults?: ReturnType<typeof sampleSettings>;
+  };
+  const [editors, setEditors] = useState(() => new Map<string, Editor>());
   const original = source?.editor;
+  const saved = editors.get(editorKey);
   const { draft, options } =
-    editors.get(editorKey) ?? original ?? initialEditor(manifest, session);
+    saved ?? original ?? initialEditor(manifest, session);
   const form = useRef<HTMLFormElement>(null);
   const { completed, status, busyElsewhere, execute, cancel, reset } =
-    useQueryRunner(session.engine, workspace);
+    useQueryRunner(session, workspace);
   if (__FULL_PLANS_ENABLED__ && requested && !original) {
     return (
       <div role="alert">
@@ -278,7 +301,14 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
       options.optimizerText !== original.options.optimizerText);
   const preset = manifest.presets.find(({ sql }) => sql === draft);
   const recommended =
-    !example && preset && manifest.rangeTables && sampleSettings(preset);
+    !example && preset && manifest.rangeTables
+      ? sampleSettings(
+          preset,
+          __CUSTOM_PLANS_ENABLED__ ? options.rangeLayout : undefined,
+        )
+      : undefined;
+  // Remember the last sample's defaults even while its SQL is being edited.
+  const defaults = recommended ?? saved?.defaults;
   const modified =
     recommended &&
     (options.rangeLayout !== recommended.rangeLayout ||
@@ -288,7 +318,12 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
         optimizer.values,
         parseOptimizer(recommended.optimizerText, catalog).values,
       ));
-  const { dataset } = manifest;
+  const { dataset, learning } = manifest;
+  const customEnabled =
+    __CUSTOM_PLANS_ENABLED__ &&
+    onSimulate &&
+    dataset.version === "1" &&
+    typeof session.engine.resolveSimulationInputs === "function";
   const targetPartitions = Number(options.targetPartitions);
   const batchSize = Number(options.batchSize);
   const previewRows = Number(options.previewRows);
@@ -313,26 +348,47 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
     setPersonalDataset(next);
   }
 
-  function setEditor(editor: ReturnType<typeof initialEditor>) {
-    setEditors((current) => new Map(current).set(editorKey, editor));
+  function setEditor(editor: Editor) {
+    setEditors((current) =>
+      new Map(current).set(editorKey, { defaults, ...editor }),
+    );
   }
 
   function setDraft(sql: string) {
     setEditor({ draft: sql, options });
   }
 
-  function applySample(selected: DatasetManifest["presets"][number]) {
+  function applySample(
+    selected: DatasetManifest["presets"][number],
+    settings = sampleSettings(selected),
+    restore = false,
+  ) {
     if (!manifest.rangeTables) {
       setDraft(selected.sql);
       return;
     }
-    const settings = sampleSettings(selected);
+    // A custom target and the free-form editor are independent. Preserve
+    // even incomplete text, including an intentional return to DF defaults.
+    const preserve = __CUSTOM_PLANS_ENABLED__ && !restore && defaults;
+    const keepTarget =
+      preserve && options.targetPartitions !== defaults.targetPartitions;
+    const keepText =
+      preserve && options.optimizerText !== defaults.optimizerText;
     setEditor({
+      defaults: settings,
       draft: selected.sql,
       options: {
         ...options,
-        ...settings,
-        optimizerOpen: !!settings.optimizerText,
+        rangeLayout: settings.rangeLayout,
+        targetPartitions: keepTarget
+          ? options.targetPartitions
+          : settings.targetPartitions,
+        optimizerText: keepText
+          ? options.optimizerText
+          : settings.optimizerText,
+        optimizerOpen: keepText
+          ? options.optimizerOpen
+          : !!settings.optimizerText,
       },
     });
   }
@@ -341,6 +397,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
     if (disabled || !form.current?.reportValidity()) return;
     void execute({
       action,
+      ...(customEnabled && { simulationInputs: { version: 2 } }),
       sql: draft,
       dataset,
       settings: {
@@ -414,8 +471,9 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
             <label className="flex min-w-0 max-w-full flex-auto items-center gap-2 @xl:flex-none">
               Dataset
               <select
-                className="input min-w-0 py-1.5"
+                className="input min-w-0 py-1.5 text-ellipsis @max-md:px-1.5 @max-md:text-xs"
                 disabled={!!example}
+                aria-describedby={learning ? "dataset-description" : undefined}
                 value={datasetKey(manifest)}
                 onChange={(event) => selectDataset(event.target.value)}
               >
@@ -424,6 +482,7 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                     {item.label}
                     {item.dataset.version !== "1" &&
                       ` v${item.dataset.version}`}
+                    {item.learning && ` · ${item.learning.focus}`}
                   </option>
                 ))}
               </select>
@@ -454,19 +513,52 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                 ))}
               </select>
             </label>
+            {learning && (
+              <details
+                key={datasetKey(manifest)}
+                className="w-full text-xs leading-relaxed text-gray-600 dark:text-gray-300"
+              >
+                <summary className="cursor-pointer">
+                  <span id="dataset-description">{learning.description}</span>{" "}
+                  <span className="font-medium text-primary-700 dark:text-primary-300">
+                    Learning goals
+                  </span>
+                </summary>
+                <ul className="mt-1 list-disc pl-5">
+                  {learning.objectives.map((goal) => (
+                    <li key={goal}>{goal}</li>
+                  ))}
+                </ul>
+                <p className="mt-1">
+                  Open a table in Catalog to see source partitions, batches and
+                  ordering. Target partitions and batch size are runtime
+                  settings.
+                </p>
+              </details>
+            )}
             {manifest.rangeTables && (
               <>
                 <span id="query-sample-help" className="sr-only">
-                  Each sample sets the data layout, target partitions and
-                  optimizer options.
+                  Samples suggest a data layout, target partitions and optimizer
+                  options.
+                  {__CUSTOM_PLANS_ENABLED__ &&
+                    " Edited settings are preserved."}
                 </span>
                 <DataLayout
                   range={options.rangeLayout}
-                  onChange={(rangeLayout) =>
-                    setEditor({ draft, options: { ...options, rangeLayout } })
-                  }
+                  onChange={(rangeLayout) => {
+                    if (__CUSTOM_PLANS_ENABLED__ && preset && !example)
+                      applySample(preset, sampleSettings(preset, rangeLayout));
+                    else
+                      setEditor({
+                        draft,
+                        options: { ...options, rangeLayout },
+                      });
+                  }}
                   onRestore={
-                    modified && preset ? () => applySample(preset) : undefined
+                    modified && preset
+                      ? () => applySample(preset, recommended, true)
+                      : undefined
                   }
                 />
               </>
@@ -621,7 +713,9 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                         })
                       }
                     >
-                      Simulate sample plan
+                      {__CUSTOM_PLANS_ENABLED__
+                        ? "Open plan lesson"
+                        : "Simulate sample plan"}
                     </Button>
                   )}
                   {busy && (
@@ -670,6 +764,8 @@ function Workspace({ session, planView, selectedId }: WorkspaceProps) {
                   completed={completed}
                   previous={previous}
                   busy={busy}
+                  engine={session.engine}
+                  onSimulate={customEnabled ? onSimulate : undefined}
                   visualize={() =>
                     navigate(`${workspace}&view=plan`, {
                       state: {

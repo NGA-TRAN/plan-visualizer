@@ -2,6 +2,8 @@
 // Text input area for DataFusion execution plans with Visualize button
 
 import { useRef, useState, useCallback } from "react";
+import { Link } from "react-router-dom";
+import { QUERY_ROUTE } from "@/features/navigation/toolRoutes";
 import { Button } from "@/shared/components";
 import { Play, AlertCircle, Upload } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
@@ -118,6 +120,19 @@ export function PlanInput({
           )}
         </div>
       </div>
+
+      {__LOCAL_QUERY_ENGINE__ && (
+        <p className="mb-3 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+          Prefer to start with SQL?{" "}
+          <Link
+            to={QUERY_ROUTE}
+            className="font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300"
+          >
+            Open Query Engine
+          </Link>{" "}
+          to choose a dataset and layout, write a query, and visualize its plan.
+        </p>
+      )}
 
       {samples.length > 0 && onSelectSample && (
         <SampleMenus

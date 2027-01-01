@@ -288,6 +288,7 @@ function rejectPreview() {
     "SIMULATOR_TEST_DIGEST",
     "FULL_PLANS_REVIEW",
     "FULL_PLANS_TEST_DATA",
+    "CUSTOM_PLANS_REVIEW",
   ]) {
     assert(!(key in process.env), "Unset all private preview variables");
   }

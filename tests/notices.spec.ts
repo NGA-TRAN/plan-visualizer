@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { customReview } from "./query-mode";
 
 test("host notices open separately, including offline, without losing the plan", async ({
   page,
@@ -23,9 +24,11 @@ test("host notices open separately, including offline, without losing the plan",
     "Third-party notices",
   );
   const content = await notices.locator("main").innerText();
+  expect(content.match(/plan-viz@[\w.-]+/g)).toEqual([
+    customReview ? "plan-viz@0.1.36-parser.0" : "plan-viz@0.1.35",
+  ]);
   for (const credit of [
     "Copyright (c) 2025 Plan Visualizer",
-    "plan-viz@0.1.35",
     "@excalidraw/excalidraw@0.18.1",
     "elkjs@0.9.3",
     "Copyright 2020 Google LLC",

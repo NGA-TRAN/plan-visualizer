@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { prioritizePeakHours } from "./bikeShare";
 import {
   loadEngine,
+  type DatasetLearning,
   type DatasetManifest,
   type Engine,
   type OptimizerSetting,
@@ -14,8 +15,19 @@ export type Session = {
   datasets: DatasetManifest[];
   optimizerSettings?: OptimizerSetting[];
   initialDataset: DatasetManifest;
-  initialSql: string;
 };
+
+function introductorySamplesFirst(manifest: DatasetManifest) {
+  const order = ["scan", "scan-filter", "scan-filter-project"];
+  const rank = (id: string) => {
+    const index = order.indexOf(id);
+    return index === -1 ? order.length : index;
+  };
+  return {
+    ...manifest,
+    presets: [...manifest.presets].sort((a, b) => rank(a.id) - rank(b.id)),
+  };
+}
 
 export function useQuerySession() {
   const [attempt, setAttempt] = useState(0);
@@ -38,24 +50,32 @@ export function useQuerySession() {
           ({ dataset }) =>
             dataset.id === "tiny-shop" && dataset.version === "1",
         );
-        const preset = initialDataset?.presets.find(
-          ({ id }) => id === "join-agg-sort",
-        );
-        if (!initialDataset || !preset) {
+        if (!initialDataset?.presets.length) {
           throw new Error(
-            "The catalog is missing Tiny shop v1 or its sample join query.",
+            "The catalog is missing Tiny shop v1 or its sample queries.",
           );
         }
         engine = runtime.createQueryEngine();
+        // Order samples before the editor picks the first one as its draft.
+        const tinyShop =
+          __CUSTOM_PLANS_ENABLED__ &&
+          typeof engine.resolveSimulationInputs === "function"
+            ? introductorySamplesFirst(initialDataset)
+            : initialDataset;
+        // Teaching order is independent of catalog order and draft identity.
+        // Older catalogs have no guidance; keep their Tiny-first ordering.
+        const ordered = [
+          tinyShop,
+          ...datasets.filter((item) => item !== initialDataset),
+        ].sort(
+          (a, b) =>
+            (a.learning?.order ?? Infinity) - (b.learning?.order ?? Infinity),
+        );
         setSession({
           engine,
           optimizerSettings,
-          datasets: [
-            initialDataset,
-            ...datasets.filter((item) => item !== initialDataset),
-          ],
-          initialDataset,
-          initialSql: preset.sql,
+          datasets: ordered,
+          initialDataset: tinyShop,
         });
       } catch (cause) {
         if (!disposed) {
@@ -93,13 +113,17 @@ type Status =
 export type CompletedQuery = {
   run: QueryRun;
   elapsedMs: number;
+  learning?: DatasetLearning;
 };
 
 type Output = { status: Status; completed?: CompletedQuery };
 
 // One engine and at most one in-flight request. The initiating workspace
 // owns the response even if navigation changes the visible editor meanwhile.
-export function useQueryRunner(engine: Engine, workspace: string) {
+export function useQueryRunner(
+  { engine, datasets }: Session,
+  workspace: string,
+) {
   const [outputs, setOutputs] = useState(new Map<string, Output>());
   const active = useRef<{ id: string; workspace: string } | undefined>(
     undefined,
@@ -147,9 +171,24 @@ export function useQueryRunner(engine: Engine, workspace: string) {
         );
       }
       if (run.status === "ok") {
+        // Bind guidance to the completed dataset, not the editor at click time.
+        const learning = datasets.find(
+          ({ dataset }) =>
+            dataset.id === run.request.dataset.id &&
+            dataset.version === run.request.dataset.version,
+        )?.learning;
         update(
           { kind: "success" },
-          { run, elapsedMs: performance.now() - start },
+          {
+            run,
+            elapsedMs: performance.now() - start,
+            learning:
+              learning &&
+              Object.freeze({
+                ...learning,
+                objectives: Object.freeze([...learning.objectives]),
+              }),
+          },
         );
       } else if (run.status === "cancelled") {
         update({ kind: "cancelled" });

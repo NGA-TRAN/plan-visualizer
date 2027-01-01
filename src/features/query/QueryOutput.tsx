@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Workflow } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MonitorPlay, Workflow } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { ExcalidrawCanvas } from "@/features/plan-visualizer/components/ExcalidrawCanvas";
 import { PlanViewControls } from "@/features/plan-visualizer/components/PlanViewControls";
 import { usePlanConverter } from "@/features/plan-visualizer/hooks/usePlanConverter";
@@ -10,7 +11,8 @@ import {
 import { Button } from "@/shared/components";
 import { useAppStore } from "@/store";
 import { dataLayoutLabel, optimizerOverrides } from "./bikeShare";
-import type { QueryRun } from "./engine";
+import type { Engine, QueryRun } from "./engine";
+import type { OpenCustomPlan } from "@/features/simulator/customPlans";
 import { QueryTable } from "./QueryTable";
 import type { CompletedQuery } from "./useQuerySession";
 
@@ -69,13 +71,102 @@ type OutputProps = {
   completed: CompletedQuery;
   previous: boolean;
   busy: boolean;
+  engine: Engine;
+  onSimulate?: OpenCustomPlan;
   visualize: () => void;
 };
+
+function SimulatePlan({
+  engine,
+  completed: { run, learning },
+  onSimulate,
+  previous,
+  busy,
+}: Omit<OutputProps, "visualize">) {
+  const { key } = useLocation();
+  const [status, setStatus] = useState<"idle" | "pending" | "failed">("idle");
+  const pending = useRef<symbol | undefined>(undefined);
+  // A new submission, route change or unmount invalidates this click even
+  // if the same previous result is visible again when resolution finishes.
+  useLayoutEffect(() => {
+    setStatus("idle");
+    return () => {
+      pending.current = undefined;
+    };
+  }, [key, busy, run]);
+
+  async function prepare() {
+    if (
+      !onSimulate ||
+      !engine.resolveSimulationInputs ||
+      pending.current ||
+      busy
+    )
+      return;
+    const click = Symbol();
+    pending.current = click;
+    setStatus("pending");
+    try {
+      const resolved = await engine.resolveSimulationInputs(run);
+      if (pending.current !== click) return;
+      if (resolved.version !== run.request.simulationInputs?.version) {
+        throw new Error("Simulation input version mismatch");
+      }
+      onSimulate(
+        Object.freeze({
+          version: 1,
+          origin: "query-engine",
+          completed: run,
+          resolved,
+          ...(learning && { learning }),
+        }),
+      );
+    } catch {
+      if (pending.current === click) setStatus("failed");
+    } finally {
+      if (pending.current === click) pending.current = undefined;
+    }
+  }
+
+  return (
+    <>
+      <Button
+        size="sm"
+        leftIcon={<MonitorPlay aria-hidden size={16} />}
+        disabled={busy || status === "pending"}
+        onClick={prepare}
+        aria-describedby="simulation-help"
+      >
+        {status === "pending" ? "Preparing…" : "Simulate plan"}
+      </Button>
+      <span
+        id="simulation-help"
+        className="basis-full text-xs text-gray-600 dark:text-gray-300"
+      >
+        {previous
+          ? "Uses the previous submission, not the edited draft."
+          : "Uses the submitted plan and data without running SQL again."}
+        {run.request.action === "analyze" &&
+          " Playback does not use execution metrics."}
+      </span>
+      {status === "failed" && (
+        <span
+          role="alert"
+          className="basis-full text-sm text-red-700 dark:text-red-300"
+        >
+          Could not prepare this plan. Select Simulate plan to retry.
+        </span>
+      )}
+    </>
+  );
+}
 
 export function QueryOutput({
   completed,
   previous,
   busy,
+  engine,
+  onSimulate,
   visualize,
 }: OutputProps) {
   const { run, elapsedMs } = completed;
@@ -90,7 +181,7 @@ export function QueryOutput({
 
   return (
     <section className="space-y-3 border-t border-gray-200 pt-3 dark:border-gray-700">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="space-y-2">
         <div role="status">
           <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
             <span>
@@ -118,14 +209,24 @@ export function QueryOutput({
             {elapsedMs.toFixed(1)} ms wall time
           </p>
         </div>
-        <Button
-          size="sm"
-          leftIcon={<Workflow aria-hidden size={16} />}
-          disabled={busy || !plan?.trim()}
-          onClick={visualize}
-        >
-          Visualize plan
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            leftIcon={<Workflow aria-hidden size={16} />}
+            disabled={busy || !plan?.trim()}
+            onClick={visualize}
+          >
+            Visualize plan
+          </Button>
+          {__CUSTOM_PLANS_ENABLED__ &&
+            onSimulate &&
+            request.simulationInputs?.version === 2 &&
+            plan?.trim() && (
+              <SimulatePlan
+                {...{ completed, previous, busy, engine, onSimulate }}
+              />
+            )}
+        </div>
       </div>
       {run.diagnostics.length > 0 && (
         <p className="whitespace-pre-wrap break-words text-sm">

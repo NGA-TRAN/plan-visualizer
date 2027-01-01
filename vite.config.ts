@@ -104,16 +104,17 @@ export default defineConfig((env) => {
     // Vite compiles fs.deny before configResolved. Preserve the Vite 7 defaults
     // when adding the private staging directory to non-Simulator dev servers.
     server: {
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/build/simulator-review/**', '**/build/full-plans-review/**',
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/build/simulator-review/**', '**/build/full-plans-review/**', '**/build/custom-plans-review/**',
         ...(!simulator ? ['**/build/simulator/**'] : [])] },
     },
-    define: { ...query.define, __SIMULATOR_ENABLED__: simulator, __FULL_PLANS_ENABLED__: false, __FULL_PLANS_REVISION__: '""', __FULL_PLAN_CATALOG__: '[]' },
+    define: { ...query.define, __SIMULATOR_ENABLED__: simulator, __FULL_PLANS_ENABLED__: false, __CUSTOM_PLANS_ENABLED__: false, __FULL_PLANS_REVISION__: '""', __FULL_PLAN_CATALOG__: '[]' },
     plugins: [
       react(),
       notices(),
       panelUrl('query', 'src/features/query/QueryPanel.tsx', '__LOCAL_QUERY_ENGINE__'),
       panelUrl('simulator', 'src/features/simulator/SimulatorPanel.tsx', '__SIMULATOR_ENABLED__'),
       panelUrl('full-plans', 'src/features/simulator/FullPlansPanel.tsx', '__FULL_PLANS_ENABLED__'),
+      panelUrl('custom-plans', 'src/features/simulator/CustomPlansPanel.tsx', '__CUSTOM_PLANS_ENABLED__'),
       query.plugin,
       simulator && localRuntime('datafusion', 'simulator', [
         'plan_sim_datafusion.js',
@@ -165,7 +166,7 @@ export default defineConfig((env) => {
         },
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
-          globIgnores: ['**/node_modules/**/*', '**/query-engine/**', '**/QueryPanel-*.js', '**/simulator/**', '**/SimulatorPanel-*.js', '**/FullPlansPanel-*.js', '**/fullPlans-*.js'],
+          globIgnores: ['**/node_modules/**/*', '**/query-engine/**', '**/QueryPanel-*.js', '**/simulator/**', '**/SimulatorPanel-*.js', '**/FullPlansPanel-*.js', '**/fullPlans-*.js', '**/CustomPlansPanel-*.js'],
         },
       }),
     ],

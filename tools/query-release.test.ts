@@ -275,6 +275,43 @@ test("reject extras, links, duplicates, missing members and incompatible or priv
   }
 });
 
+test("Medium shop is confined to the private simulation.7 catalog", (t) => {
+  const version = "0.1.0-alpha.4.simulation.7";
+  function catalog(isPrivate: boolean, id: string) {
+    return fixture(t, version, (files) => {
+      const manifest = JSON.parse(files["manifest.json"]);
+      if (isPrivate) {
+        files["package.json"] = JSON.stringify({
+          ...JSON.parse(files["package.json"]),
+          private: true,
+        });
+        delete manifest.distribution;
+        delete manifest.version;
+      }
+      manifest.datasets.push({ id, version: "1" });
+      files["manifest.json"] = JSON.stringify(manifest);
+    });
+  }
+  const local = catalog(true, "medium-shop");
+  assert.equal(
+    loadQueryAssets(local.archive, local.pin.sha256).version,
+    version,
+  );
+  const other = catalog(true, "other");
+  assert.throws(() => loadQueryAssets(other.archive, other.pin.sha256));
+  const candidate = catalog(false, "medium-shop");
+  assert.throws(
+    () =>
+      verifyCandidate(candidate.bytes, {
+        version,
+        sha256: candidate.pin.sha256,
+        licenseSha256: candidate.pin.rights.licenseSha256,
+        noticeSha256: candidate.pin.rights.noticeSha256,
+      }),
+    /medium-shop/,
+  );
+});
+
 test("the private preview accepts only a private npm package; release rejects it", async (t) => {
   const local = fixture(t, "1.0.0", (f) => {
     f["package.json"] = JSON.stringify({

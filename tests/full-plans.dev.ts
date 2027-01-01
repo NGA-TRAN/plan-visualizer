@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import type { Runtime } from "../src/features/query/queryApi";
-import { digest } from "./query-mode";
+import { customReview, digest } from "./query-mode";
 
 const files: Record<string, string> = JSON.parse(
   process.env.FULL_PLANS_TEST_DATA!,
@@ -14,13 +14,18 @@ const picker = (page: Page) =>
 const plans = "./?tool=simulator&view=plans";
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-const simulate = (page: Page) => button(page, "Simulate sample plan");
+const lessonsLabel = customReview ? "Plan Lessons" : "Query Plans";
+const simulate = (page: Page) =>
+  button(page, customReview ? "Open plan lesson" : "Simulate sample plan");
 const heading = (page: Page) =>
   page.getByRole("heading", { name: "Peak hour counts", exact: true });
 const mixed = "2 mixed-station partitions";
 const ranges = "4 sorted station ranges";
 const peakOverride = "subset_repartition_threshold = 0";
 const joinOverride = "hash_join_single_partition_threshold = 0";
+const sortedScans = customReview
+  ? "\nrepartition_file_scans = false\npreserve_file_partitions = 4"
+  : "";
 const compare = (page: Page) => button(page, "Compare plans by layout");
 const pane = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
@@ -42,16 +47,16 @@ async function selectLayout(page: Page, name: string) {
 }
 
 for (const lesson of lessons) {
-  test(`published WASM reproduces ${lesson.presetId} SQL fingerprint, both plans and complete results`, async ({
+  test(`${customReview ? "experimental" : "published"} WASM reproduces ${lesson.presetId} SQL fingerprint, both plans and complete results`, async ({
     page,
   }) => {
-    expect(digest).toBe(lesson.provenance.packageSha256);
+    expect(customReview ?? digest).toBe(lesson.provenance.packageSha256);
     // A static same-origin page lets the published module start its own worker.
     // Use the engine's catalog SQL, not the lesson's SQL or a host draft.
     await page.goto("./notices.html");
     const url = new URL(`query-engine/${digest}/index.js`, page.url()).href;
     const { bike, runs, sql } = await page.evaluate(
-      async ({ url, presetId, profile }) => {
+      async ({ url, presetId, profile, verifySorted }) => {
         const api: Runtime = await import(url);
         const bike = api
           .listDatasets()
@@ -60,20 +65,34 @@ for (const lesson of lessons) {
         const engine = api.createQueryEngine();
         const runs = [];
         try {
-          for (const rangeLayout of [false, true]) {
+          const layouts = [
+            { rangeLayout: false, optimizer: profile.optimizer },
+            { rangeLayout: true, optimizer: profile.optimizer },
+          ];
+          // The personal editor also offers the shortcut for this one
+          // alternative profile. Verify it against the same native evidence.
+          if (verifySorted)
+            layouts.push({
+              rangeLayout: true,
+              optimizer: {
+                ...profile.optimizer,
+                repartition_file_scans: false,
+                preserve_file_partitions: 4,
+              },
+            });
+          for (const [index, layout] of layouts.entries()) {
             runs.push(
               await engine.execute({
-                id: `peak-${rangeLayout}`,
+                id: `peak-${index}`,
                 version: 1,
                 action: "run",
                 dataset: bike.dataset,
                 sql: preset.sql,
                 previewRows: profile.previewRows,
                 settings: {
-                  rangeLayout,
+                  ...layout,
                   targetPartitions: profile.targetPartitions,
                   batchSize: profile.batchSize,
-                  optimizer: profile.optimizer,
                 },
               }),
             );
@@ -83,7 +102,12 @@ for (const lesson of lessons) {
         }
         return { bike, runs, sql: preset.sql };
       },
-      { url, presetId: lesson.presetId, profile: lesson.settingsProfile },
+      {
+        url,
+        presetId: lesson.presetId,
+        profile: lesson.settingsProfile,
+        verifySorted: !!customReview,
+      },
     );
     expect(createHash("sha256").update(sql).digest("hex")).toBe(
       lesson.sql.sha256,
@@ -163,7 +187,12 @@ test("Simulator mode headings stay together and reflect keyboard and history nav
   await page.goto(plans);
   const modes = page.getByRole("group", { name: "Simulator mode" });
   const basic = modes.getByRole("button", { name: "Basic Operators" });
-  const query = modes.getByRole("button", { name: "Query Plans" });
+  const query = modes.getByRole("button", { name: lessonsLabel });
+  await expect(modes.getByRole("button")).toHaveText([
+    "Basic Operators",
+    ...(customReview ? ["Query Plans"] : []),
+    lessonsLabel,
+  ]);
   await expect(query).toHaveAttribute("aria-pressed", "true");
   await expect(basic).toHaveAttribute("aria-pressed", "false");
   await expect(query).toHaveCSS("font-size", "20px");
@@ -175,9 +204,12 @@ test("Simulator mode headings stay together and reflect keyboard and history nav
         return { top, right, height };
       }),
     );
-    expect(bounds[0].top).toBe(bounds[1].top);
-    expect(bounds[1].right).toBeLessThanOrEqual(width);
-    for (const { height } of bounds) expect(height).toBeGreaterThanOrEqual(44);
+    expect(bounds).toHaveLength(customReview ? 3 : 2);
+    for (const { top, right, height } of bounds) {
+      expect(top).toBe(bounds[0].top);
+      expect(right).toBeLessThanOrEqual(width);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
   }
   await basic.press("Enter");
   await expect(basic).toHaveAttribute("aria-pressed", "true");
@@ -203,7 +235,7 @@ test("Query Plans only loads its own panel; routing never starts an engine", asy
     );
     await expect(picker(page)).toHaveValue(lesson.id);
   } else await expect(picker(page)).toHaveCount(0);
-  await expect(button(page, "Query Plans")).toHaveAttribute(
+  await expect(button(page, lessonsLabel)).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -221,8 +253,8 @@ test("Query Plans only loads its own panel; routing never starts an engine", asy
   await expect(dialog).toContainText("SinglePartitioned");
   await page.keyboard.press("Escape");
   for (const [label, file, source] of [
-    ["Query Plans license", "LICENSE.txt", "LICENSE"],
-    ["Query Plans notices", "NOTICE.txt", "NOTICE"],
+    [`${lessonsLabel} license`, "LICENSE.txt", "LICENSE"],
+    [`${lessonsLabel} notices`, "NOTICE.txt", "NOTICE"],
     ["Sample attribution", "SAMPLE_NOTICE.txt", "SAMPLE_NOTICE.txt"],
   ]) {
     const href = await page
@@ -250,14 +282,14 @@ test("Query Plans only loads its own panel; routing never starts an engine", asy
   await button(page, "Next event").click();
   const time = page.getByRole("slider", { name: "Simulation time" });
   const position = await time.inputValue();
-  await button(page, "Query Plans").click();
+  await button(page, lessonsLabel).click();
   await page.goBack();
   await expect(time).toHaveValue(position);
   await page.goForward();
   await expect(button(page, "Single plan")).toBeVisible();
   await button(page, "Basic Operators").click();
   await expect(time).toHaveValue(position);
-  await button(page, "Query Plans").click();
+  await button(page, lessonsLabel).click();
   await pane(page, mixed)
     .getByRole("button", { name: "Open in Query Engine" })
     .click();
@@ -311,7 +343,7 @@ test("in-memory scan and immediate aggregate settings use the same host as Query
     await expect(page.getByLabel("Simulation time")).toHaveValue("0");
     await expect(page.getByTestId("aggregate-unordered")).toContainText(name);
   }
-  await button(page, "Query Plans").click();
+  await button(page, lessonsLabel).click();
   await expect(button(page, "Plan tree")).toBeVisible();
   await button(page, "Basic Operators").click();
   await expect(fn).toHaveValue("MAX");
@@ -546,11 +578,17 @@ test("only compatible drafts enter Single plan; Back and Forward are not new req
   await expect(simulate(page)).toHaveCount(joinLesson ? 1 : 0);
   if (joinLesson) {
     const settings = page.getByLabel("Optimizer settings");
-    await expect(settings).toHaveValue(joinOverride);
+    await expect(settings).toHaveValue(joinOverride + sortedScans);
+    if (customReview) {
+      await settings.fill(`${joinOverride}\nrepartition_file_scans = false`);
+      await expect(simulate(page)).toHaveCount(0);
+    }
     await settings.fill(peakOverride);
     await expect(simulate(page)).toHaveCount(0);
     await settings.fill(`${joinOverride}\n${peakOverride}`);
     await expect(simulate(page)).toHaveCount(0);
+    if (customReview)
+      await button(page, "Restore recommended settings").click();
   }
   await page.getByLabel("Sample query").selectOption("hourly-peak");
   await sql(page).fill(lesson.sql.text + " ");
@@ -564,7 +602,9 @@ test("only compatible drafts enter Single plan; Back and Forward are not new req
     await expect(simulate(page)).toHaveCount(0);
     await page.getByLabel(label).fill(value);
   }
-  await expect(page.getByLabel("Optimizer settings")).toHaveValue(peakOverride);
+  await expect(page.getByLabel("Optimizer settings")).toHaveValue(
+    peakOverride + sortedScans,
+  );
   for (const text of [
     "",
     "subset_repartition_threshold = 4",
@@ -642,7 +682,7 @@ test("personal and per-layout examples keep separate drafts, results and plan ro
   await button(page, "Run").click();
   await expect(results(page)).toContainText("123");
   await page.getByRole("link", { name: "Plan Simulator (Alpha)" }).click();
-  await button(page, "Query Plans").click();
+  await button(page, lessonsLabel).click();
   for (const layout of lesson.layouts) {
     await selectLayout(page, layout.label);
     await button(page, "Open in Query Engine").click();
@@ -1073,7 +1113,7 @@ test("a delayed personal run cannot overwrite or block the example after complet
   await loading;
   try {
     await page.getByRole("link", { name: "Plan Simulator (Alpha)" }).click();
-    await button(page, "Query Plans").click();
+    await button(page, lessonsLabel).click();
     await button(page, "Open in Query Engine").click();
     await expect(button(page, "Run")).toBeDisabled();
     await expect(
@@ -1105,7 +1145,7 @@ test("a failed Query Plans import retries independently without losing the draft
   );
   await simulate(page).click();
   await expect(page.getByRole("alert")).toContainText(
-    "Could not load Query Plans",
+    `Could not load ${lessonsLabel}`,
   );
   await button(page, "Retry").click();
   await expect(heading(page)).toBeVisible();

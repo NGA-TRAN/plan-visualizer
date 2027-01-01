@@ -170,6 +170,11 @@ function readPackage(input: Buffer, expected: string, pin?: Candidate) {
   assert.deepEqual(manifest.datasets, [
     { id: "tiny-shop", version: "1" },
     { id: "bike-share", version: "1" },
+    // Only the reviewed private v2 package has the third fixture. Public
+    // candidates still require a separate review before expanding the catalog.
+    ...(!pin && pkg.version === "0.1.0-alpha.4.simulation.7"
+      ? [{ id: "medium-shop", version: "1" }]
+      : []),
   ]);
 
   const license = files.get("LICENSE")!;

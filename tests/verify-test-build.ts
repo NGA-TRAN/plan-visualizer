@@ -5,6 +5,7 @@ import { join, relative, sep } from "node:path";
 import { loadQueryAssets } from "../tools/query-preview";
 import {
   alpha,
+  customReview,
   fullPlansEnabled,
   preview,
   release,
@@ -56,10 +57,25 @@ export default async function verifyTestBuild(config: FullConfig) {
     files.filter((f) => /^assets\/FullPlansPanel-[\w-]+\.js$/.test(f)).length,
     fullPlansEnabled ? 1 : 0,
   );
+  assert.equal(
+    files.filter((f) => /^assets\/CustomPlansPanel-[\w-]+\.js$/.test(f)).length,
+    customReview ? 1 : 0,
+  );
+  assert.deepEqual(
+    files.filter((file) => file.startsWith("custom-plans/")).sort(),
+    customReview ? ["custom-plans/LICENSE.txt", "custom-plans/NOTICE.txt"] : [],
+  );
   for (const file of files) {
     const contents = /\.(js|html)$/.test(file)
       ? await readFile(join(testSite, file), "utf8")
       : "";
+    if (!customReview || file === "sw.js") {
+      assert.doesNotMatch(
+        contents,
+        /CustomPlansPanel-|Custom Plans|resolveSimulationInputs|parsePhysicalPlanStrict|Simulate plan|view=custom|Open plan lesson|New plan in Query Engine/,
+        `Unexpected experimental simulation in ${file}`,
+      );
+    }
     if (!fullPlansEnabled || file === "sw.js") {
       assert.doesNotMatch(
         contents,

@@ -85,7 +85,7 @@ export function OptimizerOptions({
         if (open !== event.currentTarget.open)
           onOpenChange(event.currentTarget.open);
       }}
-      className="rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700"
+      className="rounded-lg border border-gray-200 px-3 py-2 text-xs dark:border-gray-700"
     >
       <summary className="cursor-pointer font-medium">
         DataFusion optimizer ·{" "}
@@ -99,11 +99,10 @@ export function OptimizerOptions({
           "defaults"
         )}
       </summary>
-      <div className="mt-2 space-y-1.5">
+      <div className="mt-1.5 space-y-1">
         <p id="optimizer-help" className="text-gray-600 dark:text-gray-300">
           One <code>name = value</code> per line. The{" "}
-          <code>datafusion.optimizer.</code> prefix is optional. Leave blank for
-          defaults.
+          <code>datafusion.optimizer.</code> prefix is optional.
         </p>
         <textarea
           className="input block resize-y bg-gray-50 px-2 py-1.5 font-mono text-xs leading-5 dark:bg-gray-900"
@@ -127,6 +126,12 @@ export function OptimizerOptions({
             className="text-red-700 [overflow-wrap:anywhere] dark:text-red-300"
           >
             {error}
+          </p>
+        ) : rangeLayout &&
+          values.repartition_file_scans === false &&
+          values.preserve_file_partitions === 4 ? (
+          <p className="text-gray-700 dark:text-gray-200">
+            Keep the four sorted ranges even when the target is higher.
           </p>
         ) : presetId === "hourly-peak" &&
           values.subset_repartition_threshold === 0 ? (
