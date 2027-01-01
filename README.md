@@ -36,6 +36,12 @@ counts** sample. Open **Plan tree** on either side to inspect an operator during
 playback. **View SQL & plan** shows the inputs; **Open in Query Engine** opens
 an editable example for that layout without running SQL or replacing your draft.
 
+**In local review, not yet on the public site:** [Simulate your own query plan](docs/query-engine-alpha.md#simulate-your-own-query-plan-local-review)
+after **Run**, **Explain** or **Explain Analyze**. Try edited SQL on Tiny shop,
+Medium shop or Bike share. **Simulate plan** uses the completed submission
+without running SQL again. The curated examples move to **Plan Lessons**;
+their existing links still work.
+
 Share links contain compressed plan text and display settings and need no backend or account. Manual diagram edits are saved through JSON export. Very large plans must be shared as text files.
 
 Metric interpretation is automatic: paste or upload a plan, choose **Labels** or **Labels + heatmap**, and click **Visualize**. The app applies supported DataFusion metric definitions and distributed task interpretation when they enable numeric comparison. These are assumptions about the supported format, not verified producer metadata; unfamiliar producers may use different units or task keys. Values that cannot be compared remain reported labels without a heatmap. Missing values display **Not reported**; measured zero remains distinct. Display changes apply on **Visualize**, which regenerates the diagram. The two metrics samples are synthetic teaching examples. Encoded plans may store metric values approximately, within the dump's relative accuracy; the diagram does not mark which values are approximate.
