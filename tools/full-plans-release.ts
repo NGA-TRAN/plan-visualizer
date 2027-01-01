@@ -47,14 +47,22 @@ type Pin = {
 // Apache-2.0, including the Bike share samples. Only the active release
 // supplies lessons and code. Older tabs still link to their own notices.
 const active: Pin = {
-  revision: "b6937afb440e28f475885fbefc625e19882d8cff",
-  name: "query-plans-alpha.2",
+  revision: "f3686b2f196c61136f0723db50ffd3c424cfa115",
+  name: "query-plans-alpha.3",
   archiveSha:
-    "e220425fd805c48bc1b1195b1f16ae5838ad2b0612947c54269815f9bc21806b",
-  sumsSha: "59202c40f4ecfe552885217f2eff8246b4d490e853c9b3a5b5aec72b31953b86",
+    "ab00793ec4794c4d2273f8372a10f6c0511e20ddba169d7a7c9e0fb388fe1c99",
+  sumsSha: "2e3c1c365b20f89056053f35642a956c56b0daf8e4eaa900750c7086da089ff6",
   presets: ["hourly-peak", "hourly-peak-join"],
 };
 const previous: Pin[] = [
+  {
+    revision: "b6937afb440e28f475885fbefc625e19882d8cff",
+    name: "query-plans-alpha.2",
+    archiveSha:
+      "e220425fd805c48bc1b1195b1f16ae5838ad2b0612947c54269815f9bc21806b",
+    sumsSha: "59202c40f4ecfe552885217f2eff8246b4d490e853c9b3a5b5aec72b31953b86",
+    presets: ["hourly-peak", "hourly-peak-join"],
+  },
   {
     revision: "a785f33414df5e2a61990d11cb57084c6b87d969",
     name: "query-plans-alpha.1",

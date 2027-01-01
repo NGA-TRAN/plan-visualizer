@@ -67,12 +67,12 @@ const plan = approvedPlan();
 assert(plan.active);
 const plans = candidateFiles(
   plansDir,
-  "e220425fd805c48bc1b1195b1f16ae5838ad2b0612947c54269815f9bc21806b",
+  "ab00793ec4794c4d2273f8372a10f6c0511e20ddba169d7a7c9e0fb388fe1c99",
   2 * 1024 * 1024,
 );
 const fullPlans = verifyFullPlansFiles(plans, plan.active, {
-  revision: "b6937afb440e28f475885fbefc625e19882d8cff",
-  sumsSha: "59202c40f4ecfe552885217f2eff8246b4d490e853c9b3a5b5aec72b31953b86",
+  revision: "f3686b2f196c61136f0723db50ffd3c424cfa115",
+  sumsSha: "2e3c1c365b20f89056053f35642a956c56b0daf8e4eaa900750c7086da089ff6",
   presets: ["hourly-peak", "hourly-peak-join"],
 });
 
